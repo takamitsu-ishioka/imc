@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Tag forged mail "suspicious" from its raw header: an invisible character in
-# the From name or Subject, or mail from outside with no DKIM signature or
-# no Date header.
+# the From name or Subject, mail from outside with no DKIM signature or no
+# Date header, or a From name that many throwaway domains have borrowed.
 # See imc_suspicious_tag.py for the signals and why they were chosen.
 # The suspicious tag is owned by this script and recomputed for every message
-# handed to it, so pass the full list ('*'), never a filtered one.
+# handed to it, and the borrowed-name signal learns from all of them, so pass
+# every message, deleted ones included ('tag:deleted or not tag:deleted'),
+# never a filtered list.
 # imc_message_view.sh NEW and imc_morning_run.sh leave suspicious mail out;
 # imc_message_view.sh 'tag:suspicious' shows it.
 # Reads the JSON output of imc_mail_list.sh on stdin and writes the change
@@ -19,7 +21,7 @@ MAIL_ROOT="$SCRIPT_DIR/_var/maildir"
 usage() {
   echo "$SCRIPT_NAME: $1" >&2
   echo "usage: $SCRIPT_NAME [--dry-run] [--confirm] < all.json" >&2
-  echo "example: imc_mail_list.sh '*' json | $SCRIPT_NAME --dry-run" >&2
+  echo "example: imc_mail_list.sh 'tag:deleted or not tag:deleted' json | $SCRIPT_NAME --dry-run" >&2
   awk 'NR==1{next} /^#/{sub(/^# ?/, ""); print; next} {exit}' "${BASH_SOURCE[0]}" >&2
 }
 

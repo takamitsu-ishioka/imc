@@ -53,7 +53,7 @@ if ! "$SCRIPT_DIR/imc_mail_list.sh" '*' json \
   echo "$(stamp) $SCRIPT_NAME: tagging failed; continuing" >&2
 fi
 
-if ! "$SCRIPT_DIR/imc_mail_list.sh" '*' json \
+if ! "$SCRIPT_DIR/imc_mail_list.sh" 'tag:deleted or not tag:deleted' json \
   | "$SCRIPT_DIR/imc_suspicious_tag.sh" >/dev/null; then
   sync_note="${sync_note}${sync_note:+ }なりすまし判定に失敗しました。"
   echo "$(stamp) $SCRIPT_NAME: suspicious tagging failed; continuing" >&2

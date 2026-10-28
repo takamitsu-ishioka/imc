@@ -231,7 +231,7 @@ imc_mail_list.sh '*' json | imc_tag_apply.sh tag_rules.tsv tag_rules.local.tsv -
 ### Forgery Is Judged from the Header, Not from a Rules File (2026-10-19)
 
 The self-hosted server adds no `Authentication-Results`, so there is no server verdict to rely on.
-`imc_suspicious_tag.sh` reads the raw header and tags the message `tag:suspicious` if either of the following fires.
+`imc_suspicious_tag.sh` reads the raw header and tags the message `tag:suspicious` if any of the following fires.
 The tag is owned by that script and is recomputed for every message on every run (the same idempotence as `imc_tag_apply.sh`).
 
 **When it is recomputed** (changed 2026-10-20): `imc_fetch.sh`, after fetching any route,
@@ -245,6 +245,7 @@ stays, because it also reports failures in the notification (it is idempotent, s
 - **hidden**: the sender's display name or the subject contains an invisible format character (Unicode category `Cf`: zero width space, bidi controls, etc.)
 - **unsigned**: the message came from outside (it has `Received`) but has no `DKIM-Signature` at all. A copy of your own sent mail has no `Received`, so it does not fire
 - **nodate**: the message came from outside but has no `Date` header. RFC 5322 requires `Date`, and a real sender's mail program always writes it. Added on 2026-10-22: it caught 7 messages posing as card companies and DKIM-signed with their own domains, which unsigned missed (no false positive). notmuch gives such mail timestamp 0, so the list shows it as `01-01 09:00`
+- **masquerade**: the sender's display name has come from 3 or more domains, this message's domain has carried that name at most twice, and it has no signing domain (DKIM `d=`) that has signed that name 3 or more times. Added on 2026-10-28. It answers the "remaining hard case" below, with no list of brands: it is induced from all the mail received. Phishing borrows a company's name and sends from a throwaway domain it registered and signs itself, so the same name arrives from dozens of domains, one or two messages each. The real company sends from a few domains it keeps using. On 3719 real messages it hit 163 that the other signals missed, all of them phishing or spam. The one false positive (a real company sending from a rarely used domain of its own, not its usual one) went away with the condition that drops messages sharing a signing domain with the usual mail. What gets through is a throwaway domain reused 3 or more times under the same name
 
 Applied to 181 real messages (excluding Teams), it tagged 34, all of them spam or phishing (no false positive).
 A mismatch between the `From`, `Return-Path` and DKIM `d=` domains was also tried and rejected.
@@ -252,8 +253,15 @@ Phishing senders sign with domains they registered themselves, so the domains ag
 For the same reason, verifying SPF/DKIM would hardly help (not in the specification; this is a guess).
 
 The remaining hard case is mail that uses a well-known brand as the display name and is sent, signed, from the sender's own domain.
-Only a rule of the form "the display name matches a brand and the domain is not the brand's" can catch it.
-Such a rule reveals which brands you use, so it belongs in `tag_rules.local.tsv` (not implemented).
+At first it seemed that only a rule of the form "the display name matches a brand and the domain is not the brand's" could catch it.
+Such a rule reveals which brands you use, so it would belong in `tag_rules.local.tsv`.
+On 2026-10-28 it turned out it can be caught by comparison instead of rules (masquerade above). It names no brand.
+The same day, "a domain that appears only once in all the mail" was also tried and rejected. It also fires on the first mail from a real sender (data breach notices, sign-up codes), which must not be hidden from `NEW`.
+
+masquerade learns from all the mail it is given, so `imc_fetch.sh` and `imc_morning_run.sh` pass
+`'tag:deleted or not tag:deleted'` instead of `'*'` (`deleted` is in `exclude_tags`, so `'*'` drops deleted mail;
+naming `tag:deleted` in the query lifts the exclusion). A phish you deleted still testifies against the next one.
+Deleted mail is now recomputed too, so the old problem of stale verdicts left on deleted mail is gone as well.
 
 `imc_morning_run.sh` turns the notification query into `(<query>) and not tag:suspicious`.
 A phishing subject (such as "【要確認】") that matches an `actionable` subject rule is therefore not notified.
