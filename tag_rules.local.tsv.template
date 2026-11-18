@@ -8,3 +8,5 @@
 #
 # tag	field	regex	comment
 #actionable	from	@notifications\.usbank\.com$	U.S. Bank
+# The tag highlight colors the row in imc_message_view.sh; nothing else uses it.
+#highlight	from	@notifications\.usbank\.com$	見落としたくない差出人

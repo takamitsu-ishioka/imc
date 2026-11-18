@@ -29,6 +29,9 @@
 # the wheel scrolls the pane under the pointer. Ctrl+A selects the whole
 # focused pane and Ctrl+C copies the selection (q quits, not Ctrl+C).
 # Viewing a message marks it read.
+# List rows of messages tagged highlight are drawn in their own text color
+# (cyan, bold). The tag comes from a rule in tag_rules.local.tsv (a header
+# regex, applied with imc_tag_apply.sh), so the viewer itself matches nothing.
 # <query> is a notmuch query, NEW for every unread message that is neither
 # suspicious (see imc_suspicious_tag.sh) nor nonessential, or LAST for the
 # query of the previous run (as left by t; kept in _var/view_last_query).

@@ -69,6 +69,9 @@ KEYS = ("v:open/close right pane  Enter:view  Tab/←→:focus  ↑↓ PgUp/PgDn
         "mouse drag:copy in one pane  Ctrl+A:select pane  Ctrl+C:copy  wheel:scroll")
 PANES = ("list", "header", "body")   # Tab cycles in this order
 HIGHLIGHT_FIELDS = ("from", "subject")   # header fields drawn in the highlight color
+# List rows of messages with this tag are drawn in their own text color. Which
+# messages get it is decided by tag_rules(.local).tsv (imc_tag_apply.sh), not here.
+HIGHLIGHT_TAG = "highlight"
 # Ctrl+Home / Ctrl+End have no curses constant; ncurses names them kHOM5 / kEND5.
 TOP_KEYS = (curses.KEY_HOME, "g")
 END_KEYS = (curses.KEY_END, "G")
@@ -173,6 +176,7 @@ def load(query):
             "subject": subject,
             "flagged": "flagged" in r["tags"].split(","),
             "read": "unread" not in r["tags"].split(","),
+            "highlight": HIGHLIGHT_TAG in r["tags"].split(","),
         })
     return items
 
@@ -628,6 +632,8 @@ class Viewer:
                 break
             it = self.items[i]
             attr = curses.A_BOLD if it["mid"] in self.checked else curses.A_NORMAL
+            if it["highlight"]:
+                attr |= self.tagged
             if i == self.cur:
                 attr |= curses.A_REVERSE
             self.draw_line(1 + row, 0, self.list_line(i), lw, attr, "list", i)
@@ -830,11 +836,14 @@ class Viewer:
         curses.curs_set(0)
         curses.raw()   # Ctrl+C arrives as "\x03" (copy), not as SIGINT
         self.highlight = curses.A_BOLD
+        self.tagged = curses.A_BOLD
         if curses.has_colors():
             curses.start_color()
             curses.use_default_colors()
             curses.init_pair(1, curses.COLOR_YELLOW, -1)
+            curses.init_pair(2, curses.COLOR_CYAN, -1)
             self.highlight = curses.color_pair(1) | curses.A_BOLD
+            self.tagged = curses.color_pair(2) | curses.A_BOLD
         curses.mousemask(curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION)
         curses.mouseinterval(0)   # report press and release, not clicks
         sys.stdout.write(DRAG_ON)
