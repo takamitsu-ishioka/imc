@@ -5,7 +5,10 @@ Arguments: <query> (a notmuch query; the wrapper turns NEW into
 and not tag:deleted and not tag:spam"; any other query is taken as written).
 
 Layout:
-  left         the messages, with checkboxes
+  left         the messages, with checkboxes, oldest first. The date column
+               shows the year only when it is not this year, and "(no date)"
+               for mail without a Date header, which is sorted by when its
+               file arrived (notmuch gives it time 0, i.e. 1970).
   right top    the header of the message being viewed: as in the file, except
                that fields with MIME encoded words (=?UTF-8?B?...?=) are decoded,
                invisible format characters (bidi controls, zero width space)
@@ -58,6 +61,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import unicodedata
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -160,9 +164,15 @@ def load(query):
     if result.returncode != 0:
         sys.stderr.write(result.stderr)
         raise SystemExit(1)
-    rows = sorted(json.loads(result.stdout or "[]"), key=lambda r: r["date_iso"])
+    rows = json.loads(result.stdout or "[]")
+    this_year = str(datetime.date.today().year)
     items = []
     for r in rows:
+        when, shown = r["date_iso"], date_column(r["date_iso"], this_year)
+        if when.startswith(NO_DATE):
+            # No usable Date header: notmuch stores time 0, which would put a mail
+            # that just arrived at the very top. Sort it by its arrival instead.
+            when = arrival_iso(r["path"]) or when
         subject = " ".join((r["subject"] or "").split())
         if r["account"].startswith("teams-"):
             # A Teams message has no subject of its own (imc keeps the stored Subject
@@ -172,7 +182,8 @@ def load(query):
                 subject = "%s  %s" % (subject, head)
         items.append({
             "mid": r["message_id"],
-            "date": r["date_iso"][5:16].replace("T", " "),
+            "when": when,
+            "date": shown,
             "account": r["account"],
             "from": " ".join((r["from_name"] or r["from_addr"] or "").split()),
             "addr": (r["from_addr"] or "").strip().lower(),
@@ -181,7 +192,33 @@ def load(query):
             "read": "unread" not in r["tags"].split(","),
             "highlight": HIGHLIGHT_TAG in r["tags"].split(","),
         })
+    items.sort(key=lambda it: it["when"])
     return items
+
+
+# date_iso of notmuch time 0, i.e. a message without a usable Date header.
+NO_DATE = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(0))
+
+
+def date_column(date_iso, this_year):
+    """The 11-character date column of the list: "MM-DD HH:MM" this year, the date
+    with its year in any other year (so that a forged date such as 2027 stands
+    out), and "(no date)" when the Date header is missing."""
+    if date_iso.startswith(NO_DATE):
+        return "(no date)  "
+    if date_iso[:4] != this_year:
+        return date_iso[:10] + " "
+    return date_iso[5:16].replace("T", " ")
+
+
+def arrival_iso(path):
+    """When the file arrived in the Maildir (its mtime; renames on tag changes keep
+    it), in the same form as date_iso. None if the file cannot be read."""
+    try:
+        mtime = os.stat(os.path.join(MAIL_ROOT, path)).st_mtime
+    except OSError:
+        return None
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(mtime))
 
 
 def teams_text_head(path, limit=200):

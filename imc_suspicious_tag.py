@@ -27,7 +27,7 @@ spam or phishing, no false positive):
             writes it (tried on 2026-10-22: 7 hits, all phishing posing as
             card companies and signed with their own domains, which unsigned
             misses; no false positive). notmuch gives such mail timestamp 0,
-            so it also shows as 01-01 09:00 in the list.
+            so imc_message_view.sh shows "(no date)" and sorts it by arrival.
 
   masquerade
             the From display name has come from 3 or more different domains,
