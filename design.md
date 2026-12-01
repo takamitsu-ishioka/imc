@@ -261,13 +261,23 @@ imc_mail_list.sh '*' json | imc_tag_apply.sh tag_rules.tsv tag_rules.local.tsv -
 同じ日に「全メールで一度しか現れないドメイン」も試したが採らなかった。初めて届く本物（情報漏えいのお詫び、登録時の認証コードなど）にも当たり、それを`NEW`から隠すわけにはいかない。
 
 masquerade は渡されたメール全体から学ぶので、`imc_fetch.sh`と`imc_morning_run.sh`は
-`'*'`ではなく`'tag:deleted or not tag:deleted'`を渡す（`deleted`は`exclude_tags`なので、`'*'`では削除済みが落ちる。
-クエリに`tag:deleted`と書けば除外が外れる）。消したフィッシングも、次のフィッシングの証人になる。
+削除済みも含めた`'*'`を渡す。消したフィッシングも、次のフィッシングの証人になる。
 削除済みのメールも再計算の対象になるので、削除済みには古い判定が残り続けるという問題も同時に消えた。
+規則の再適用（`imc_tag_apply.sh`）も同じく`'*'`で、削除済みにも当てる。
+
+### 除外は notmuch-config ではなく各クエリに書く
+
+`_var/notmuch-config`の`exclude_tags`は空にしている。
+以前は`deleted;spam`で、`'*'`から削除済みが黙って落ちた。
+2026-12-01、`imc_message_view.sh`のタグフィルターで`deleted`と`spam`だけ`[ ]`が「無いものだけ」として働くと分かった。
+画面から見えない既定値が、`[+]`=有るものだけ・`[-]`=無いものだけ・`[ ]`=有無を問わず、という全タグ共通の意味を崩していた。
+クエリは書いたとおりの意味を持つ。生きたメールだけが欲しい所は`not tag:deleted and not tag:spam`を自分で書く:
+`NEW`、`t`の初期状態（現在のクエリが単純なタグフィルターでないとき`deleted`/`spam`を`[-]`）、
+`imc_digest_notify.sh`の通知対象と総数。
 
 `imc_morning_run.sh`は通知の検索を`(<query>) and not tag:suspicious`にする。
 フィッシングの件名（「【要確認】」等）が`actionable`の件名ルールに当たっても通知されない。
-`suspicious`を`exclude_tags`（`spam`と同じ扱い）にしなかったのは、誤判定に気づける余地を残すためである。
+`suspicious`を`exclude_tags`にしなかったのは、誤判定に気づける余地を残すためである（今は`exclude_tags`自体が空である。上記）。
 `imc_message_view.sh 'tag:suspicious'`でいつでも見返せる。
 
 ### 不要不急（nonessential）はビューアーから登録する
@@ -277,7 +287,7 @@ masquerade は渡されたメール全体から学ぶので、`imc_fetch.sh`と`
 両方の規則ファイルを全件へ再適用する（`u`で取り消せる）。
 送信者の一覧は利用サービスを明かすので、公開の`tag_rules.tsv`には書かない。
 人間がキー操作と`y`の確認で決めるので、「規則ファイルの変更は人間の確認を得る」原則（`instructions_to_ai_agent.md`）に反しない。
-`NEW`は`tag:unread and not tag:suspicious and not tag:nonessential`である。
+`NEW`は`tag:unread and not tag:suspicious and not tag:nonessential and not tag:deleted and not tag:spam`である。
 `nonessential`は毎朝の通知の検索条件からは外さない。誤って登録した送信者の要対応通知まで消えると、imc を作るきっかけになった見逃しが再発するためである。
 
 ## 8. 段階

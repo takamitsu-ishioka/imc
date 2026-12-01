@@ -89,8 +89,8 @@ case "$IMC_NTFY_PRIORITY" in
     ;;
 esac
 
-actionable_json="$("$SCRIPT_DIR/imc_mail_list.sh" "$query" json)"
-total="$("$SCRIPT_DIR/imc_mail_list.sh" '*' tsv 2>/dev/null | tail -n +2 | wc -l)"
+actionable_json="$("$SCRIPT_DIR/imc_mail_list.sh" "($query) and not tag:deleted and not tag:spam" json)"
+total="$("$SCRIPT_DIR/imc_mail_list.sh" 'not tag:deleted and not tag:spam' tsv 2>/dev/null | tail -n +2 | wc -l)"
 message="$(printf '%s' "$actionable_json" | python3 "$SCRIPT_DIR/imc_digest_format.py" "$total" "$note")"
 
 echo "Input:  query=$query, note=${note:-(none)}, matched=$(printf '%s' "$actionable_json" | grep -c '"message_id"' || true), total=$total" >&2

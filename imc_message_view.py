@@ -1,7 +1,8 @@
 """Full-screen viewer for unread messages (mail and Teams). Called only through
 imc_message_view.sh, which validates the arguments.
 Arguments: <query> (a notmuch query; the wrapper turns NEW into
-"tag:unread and not tag:suspicious and not tag:nonessential").
+"tag:unread and not tag:suspicious and not tag:nonessential
+and not tag:deleted and not tag:spam"; any other query is taken as written).
 
 Layout:
   left         the messages, with checkboxes
@@ -15,7 +16,8 @@ Layout:
 The list is read once at start (r reloads). Messages are identified by
 Message-ID, not by file, because changing tags renames Maildir files.
 "Delete" tags the message deleted (and read): the file stays, because imc
-never deletes local mail, and notmuch-config hides tag:deleted from searches.
+never deletes local mail. notmuch-config hides nothing (exclude_tags is empty),
+so queries that want live mail say "not tag:deleted and not tag:spam".
 f registers the sender of the checked messages (or the focused one) as
 nonessential: it appends a from rule to tag_rules.local.tsv (gitignored,
 since a sender list says which services you use) and re-applies both rules
@@ -27,12 +29,13 @@ the notmuch tag flagged (the standard "flag"/star; imc syncs pull only, so it
 never reaches the server), or removes it when every one of them already has
 it. The list shows flagged messages with "!". (actionable cannot be used for
 this: it is owned by tag_rules.tsv and recomputed on every fetch.)
-t opens the tag filter: every tag in the index (plus deleted and spam, which
-notmuch-config hides unless asked for) with a three-way switch each: [ ] any,
-[+] must have it, [-] must not have it. Space cycles the switch, Enter applies
+t opens the tag filter: every tag in the index (plus deleted and spam, even
+before any message has them) with a three-way switch each: [ ] any,
+[+] must have it, [-] must not have it; the same for every tag. Space cycles the switch, Enter applies
 the resulting query ("tag:a and not tag:b ..."), Escape closes the frame
 without changing anything. It starts from the current query when that query
-is of this simple form (NEW is), and from all [ ] otherwise.
+is of this simple form (NEW is), and otherwise from deleted and spam [-],
+every other tag [ ].
 The query in use is saved to _var/view_last_query at start and whenever t
 applies a new one, so that imc_message_view.sh LAST starts where you left off.
 Mouse: dragging selects text inside the one pane where the drag started (the
@@ -497,10 +500,10 @@ class Viewer:
         tags = sorted(set(notmuch("search", "--output=tags", "--exclude=false", "*").split())
                       | {"deleted", "spam"})
         parsed = parse_filter(self.query)
-        states = dict(parsed or {})
+        states = dict(parsed) if parsed is not None else {"deleted": "-", "spam": "-"}
         tags += sorted(t for t in states if t not in tags)
         cur = 0
-        note = "" if parsed is not None else "  (current query is not a plain tag filter; starting empty)"
+        note = "" if parsed is not None else "  (current query is not a plain tag filter; starting over)"
         while True:
             self.draw()
             rows, cols = self.screen.getmaxyx()

@@ -112,7 +112,7 @@ retag() {
       exit 1
     fi
     "$SCRIPT_DIR/imc_mail_list.sh" '*' json | "$SCRIPT_DIR/imc_tag_apply.sh" "${rules_files[@]}" >/dev/null \
-      && "$SCRIPT_DIR/imc_mail_list.sh" 'tag:deleted or not tag:deleted' json \
+      && "$SCRIPT_DIR/imc_mail_list.sh" '*' json \
         | "$SCRIPT_DIR/imc_suspicious_tag.sh" >/dev/null
   )
 }

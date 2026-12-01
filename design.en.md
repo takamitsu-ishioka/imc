@@ -259,13 +259,23 @@ On 2026-10-28 it turned out it can be caught by comparison instead of rules (mas
 The same day, "a domain that appears only once in all the mail" was also tried and rejected. It also fires on the first mail from a real sender (data breach notices, sign-up codes), which must not be hidden from `NEW`.
 
 masquerade learns from all the mail it is given, so `imc_fetch.sh` and `imc_morning_run.sh` pass
-`'tag:deleted or not tag:deleted'` instead of `'*'` (`deleted` is in `exclude_tags`, so `'*'` drops deleted mail;
-naming `tag:deleted` in the query lifts the exclusion). A phish you deleted still testifies against the next one.
+`'*'`, deleted mail included. A phish you deleted still testifies against the next one.
 Deleted mail is now recomputed too, so the old problem of stale verdicts left on deleted mail is gone as well.
+Re-applying the rules (`imc_tag_apply.sh`) likewise takes `'*'`, deleted mail included.
+
+### Exclusions Are Written in Each Query, Not in notmuch-config
+
+`exclude_tags` in `_var/notmuch-config` is empty.
+It used to be `deleted;spam`, which silently dropped deleted mail from `'*'`.
+On 2026-12-01 it turned out that in the tag filter of `imc_message_view.sh`, `[ ]` acted as "only without it" for `deleted` and `spam` alone.
+A default that the screen does not show broke the meaning shared by every tag: `[+]` = only with it, `[-]` = only without it, `[ ]` = either.
+A query means what it says. Wherever only live mail is wanted, the query says `not tag:deleted and not tag:spam` itself:
+`NEW`, the starting state of `t` (`deleted`/`spam` at `[-]` when the current query is not a plain tag filter),
+and the notification targets and total of `imc_digest_notify.sh`.
 
 `imc_morning_run.sh` turns the notification query into `(<query>) and not tag:suspicious`.
 A phishing subject (such as "【要確認】") that matches an `actionable` subject rule is therefore not notified.
-`suspicious` was deliberately not made an `exclude_tags` entry (as `spam` is), to leave room for noticing a false positive.
+`suspicious` was deliberately not made an `exclude_tags` entry, to leave room for noticing a false positive (`exclude_tags` is now empty altogether; see above).
 `imc_message_view.sh 'tag:suspicious'` shows them at any time.
 
 ### Nonessential Senders Are Registered from the Viewer
@@ -274,7 +284,7 @@ The `f` key of `imc_message_view.sh` appends the sender of the selected messages
 as one line, `nonessential	from	(^| )<address>$`, and re-applies both rules files to every message (`u` undoes it).
 A list of senders reveals which services you use, so it never goes into the public `tag_rules.tsv`.
 A human decides by a key press and a `y` confirmation, so this does not break the rule that rules-file changes need human confirmation (`instructions_to_ai_agent.md`).
-`NEW` is `tag:unread and not tag:suspicious and not tag:nonessential`.
+`NEW` is `tag:unread and not tag:suspicious and not tag:nonessential and not tag:deleted and not tag:spam`.
 `nonessential` is not removed from the morning notification query: if a sender registered by mistake also lost its action-required notifications, the very miss that imc was built to prevent would recur.
 
 ## 8. Stages

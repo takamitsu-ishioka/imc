@@ -3,7 +3,7 @@
 Called only through imc_suspicious_tag.sh, which validates the arguments.
 Arguments: <notmuch_config> <mail_root> <apply|dry-run>
 Stdin: the JSON output of imc_mail_list.sh (every message, deleted ones
-included: 'tag:deleted or not tag:deleted')
+included: '*', since notmuch-config excludes nothing)
 Stdout: the change plan as TSV (message_id, operation, tag, reason)
 
 The tag is owned by this script: it is recomputed for every message given,
