@@ -32,6 +32,12 @@ the notmuch tag flagged (the standard "flag"/star; imc syncs pull only, so it
 never reaches the server), or removes it when every one of them already has
 it. The list shows flagged messages with "!". (actionable cannot be used for
 this: it is owned by tag_rules.tsv and recomputed on every fetch.)
+/ searches: it opens an input frame in the status bar, and the typed words
+(notmuch query syntax, matching the body, subject, sender and so on; Japanese
+works too) narrow the current list to "(<query>) and (<words>)" (just the words when
+the query is "*", which means every message only as a whole query). Searching
+again replaces the words, and an empty search goes back to the query before
+searching. Escape leaves the list as it was.
 t opens the tag filter: every tag in the index (plus deleted and spam, even
 before any message has them) with a three-way switch each: [ ] any,
 [+] must have it, [-] must not have it; the same for every tag. Space cycles the switch, Enter applies
@@ -72,7 +78,7 @@ LOCAL_RULES = os.path.join(SCRIPT_DIR, "tag_rules.local.tsv")
 NONESSENTIAL = "nonessential"
 LAST_QUERY = os.path.join(SCRIPT_DIR, "_var", "view_last_query")
 KEYS = ("v:open/close right pane  Enter:view  Tab/←→:focus  ↑↓ PgUp/PgDn Home/End:move in focus  Space:check (check,move,check = range)  "
-        "a/A:all/none  t:tag filter  !:flag  d:delete  f:sender nonessential  u:undo  r:reload  q:quit  "
+        "a/A:all/none  /:search  t:tag filter  !:flag  d:delete  f:sender nonessential  u:undo  r:reload  q:quit  "
         "mouse drag:copy in one pane  Ctrl+A:select pane  Ctrl+C:copy  wheel:scroll")
 PANES = ("list", "header", "body")   # Tab cycles in this order
 HIGHLIGHT_FIELDS = ("from", "subject")   # header fields drawn in the highlight color
@@ -198,6 +204,13 @@ def load(query):
 
 # date_iso of notmuch time 0, i.e. a message without a usable Date header.
 NO_DATE = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(0))
+
+
+def narrow(query, words):
+    """query and words, both notmuch queries. "*" means every message only as a
+    whole query: inside an expression it is no match-all ("(*)" matches nothing
+    and "(*) and (x)" only a few), so "*" narrowed by words is just the words."""
+    return "(%s)" % words if query.strip() == "*" else "(%s) and (%s)" % (query, words)
 
 
 def date_column(date_iso, this_year):
@@ -378,6 +391,7 @@ class Viewer:
         self.sel = None        # {"pane", "a": (line, char), "b": (line, char)}; a is where the drag began
         self.undo = None       # ("delete", Message-IDs), ("sender", rule lines added) or ("flag", (added, removed))
         self.status = "%d messages" % len(self.items)
+        self.search_base = None  # the query before / narrowed it, None when not searching
         self.focus = "list"    # the pane that ↑↓ PgUp/PgDn Home/End move
         self.right_open = False  # starts closed; v toggles it, Enter (or Right) opens it
 
@@ -488,6 +502,48 @@ class Viewer:
         self.undo = None
         self.reload(keep_status=True)
 
+    def read_text(self, prompt):
+        """An input frame (of the layered input model) in the status bar: the typed
+        text on Enter, None on Escape. Backspace deletes a character, Ctrl+U the line."""
+        text = ""
+        while True:
+            self.status = prompt + text + "_"
+            self.draw()
+            key = self.screen.get_wch()
+            if key in ("\n", "\r", curses.KEY_ENTER):
+                return text.strip()
+            if key == "\x1b":
+                return None
+            if key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+                text = text[:-1]
+            elif key == "\x15":   # Ctrl+U
+                text = ""
+            elif isinstance(key, str) and key.isprintable():
+                text += key
+
+    def search(self):
+        """Narrow the list to the messages whose text (body, subject, from, ...) has
+        the typed words: the query becomes "(<query before searching>) and (<words>)".
+        The words are notmuch query syntax, so "a b" means both, and "..." a phrase.
+        An empty search goes back to the query before searching."""
+        base = self.search_base or self.query
+        words = self.read_text("search (empty: back to %s): " % base)
+        if words is None:
+            self.status = "search cancelled"
+            return
+        query = narrow(base, words) if words else base
+        try:
+            count = int(notmuch("count", "--", query))
+        except (subprocess.CalledProcessError, ValueError):
+            self.status = "not a valid search: " + words
+            return
+        self.search_base = base if words else None
+        self.query = query
+        save_query(query)
+        self.checked = set()
+        self.reload(keep_status=True)
+        self.status = ("%d messages match %s" % (count, words)) if words else "search cleared: %d messages" % count
+
     def ask(self, question):
         """Show question in the status bar and wait for y (True) or anything else (False)."""
         self.status = question + " [y/N]"
@@ -569,6 +625,7 @@ class Viewer:
             elif key in ("\n", "\r", curses.KEY_ENTER):
                 query = build_filter(tags, states)
                 if query != self.query:
+                    self.search_base = None
                     self.query = query
                     save_query(query)
                     self.checked = set()
@@ -942,6 +999,8 @@ class Viewer:
                 self.toggle_flag()
             elif key == "t":
                 self.choose_filter()
+            elif key == "/":
+                self.search()
             elif key == "f":
                 self.register_senders()
             elif key == "u":

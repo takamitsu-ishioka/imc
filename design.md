@@ -275,6 +275,10 @@ masquerade は渡されたメール全体から学ぶので、`imc_fetch.sh`と`
 `NEW`、`t`の初期状態（現在のクエリが単純なタグフィルターでないとき`deleted`/`spam`を`[-]`）、
 `imc_digest_notify.sh`の通知対象と総数。
 
+`*`が全件を意味するのはクエリ全体が`*`のときだけである。式の中では全件にならない（`(*)`は0件、`(*) and (ghost)`は一部だけ、`* and ghost`は構文エラー）。
+2026-12-01、閲覧画面の`/`検索を`'*'`の一覧で使うとテストメールが当たらず分かった。
+そこで「クエリを括弧で包んで条件を足す」所（`/`検索、`imc_morning_run.sh`、`imc_digest_notify.sh`）は、クエリが`*`なら足す条件だけを使う。
+
 `imc_morning_run.sh`は通知の検索を`(<query>) and not tag:suspicious`にする。
 フィッシングの件名（「【要確認】」等）が`actionable`の件名ルールに当たっても通知されない。
 `suspicious`を`exclude_tags`にしなかったのは、誤判定に気づける余地を残すためである（今は`exclude_tags`自体が空である。上記）。

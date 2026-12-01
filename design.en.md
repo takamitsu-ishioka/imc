@@ -273,6 +273,10 @@ A query means what it says. Wherever only live mail is wanted, the query says `n
 `NEW`, the starting state of `t` (`deleted`/`spam` at `[-]` when the current query is not a plain tag filter),
 and the notification targets and total of `imc_digest_notify.sh`.
 
+`*` means every message only when it is the whole query. Inside an expression it does not (`(*)` matches nothing, `(*) and (ghost)` only some, and `* and ghost` is a syntax error).
+This turned up on 2026-12-01, when the viewer's `/` search on a `'*'` list missed a test mail.
+So wherever a query is wrapped in parentheses and narrowed (the `/` search, `imc_morning_run.sh`, `imc_digest_notify.sh`), a query of `*` is replaced by the added condition alone.
+
 `imc_morning_run.sh` turns the notification query into `(<query>) and not tag:suspicious`.
 A phishing subject (such as "【要確認】") that matches an `actionable` subject rule is therefore not notified.
 `suspicious` was deliberately not made an `exclude_tags` entry, to leave room for noticing a false positive (`exclude_tags` is now empty altogether; see above).

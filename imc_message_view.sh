@@ -21,6 +21,8 @@
 # ! flags the checked messages (or the focused one) as needing action (notmuch
 # tag flagged, shown as "!" in the list; never written back to the server), or
 # unflags them when all are flagged already. u undoes it.
+# / searches the text (body, subject, sender; Japanese too): the typed words
+# narrow the current list, an empty search goes back, Escape cancels.
 # t opens the tag filter: each tag, deleted and spam included, can be [ ] any,
 # [+] required or [-] excluded (Space cycles, Enter applies, Escape cancels); the list is then
 # reloaded with the resulting query.
