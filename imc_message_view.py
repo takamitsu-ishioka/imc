@@ -33,7 +33,8 @@ never reaches the server), or removes it when every one of them already has
 it. The list shows flagged messages with "!". (actionable cannot be used for
 this: it is owned by tag_rules.tsv and recomputed on every fetch.)
 / searches as in vim: it opens an input frame in the status bar, and Enter
-moves the cursor to the next message (wrapping at the end) whose text (body,
+moves the cursor to the next message (wrapping at the end; the list scrolls to
+put it in the middle, as less does) whose text (body,
 subject, sender and so on; Japanese works too) matches the typed words, which
 are notmuch query syntax. The list is not narrowed. n and N move to the next
 and previous match, an empty / repeats the last words, and Escape ends the
@@ -574,11 +575,18 @@ class Viewer:
             return
         after = [i for i in hits if i > self.cur] if step > 0 else [i for i in hits if i < self.cur][::-1]
         self.cur = after[0] if after else (hits[0] if step > 0 else hits[-1])
+        self.center()
         self.focus = "list"
         self.anchor = None
         note = "" if after else ("  search hit BOTTOM, continuing at TOP" if step > 0
                                  else "  search hit TOP, continuing at BOTTOM")
         self.status = self.found_status(hits) + note
+
+    def center(self):
+        """Scroll the list so that the cursor row sits in the middle of the pane,
+        as less and vim put a search match (as far as the ends of the list allow)."""
+        list_rows = self.pane_rows()[0]
+        self.top = max(0, min(self.cur - list_rows // 2, len(self.items) - list_rows))
 
     def found_status(self, hits=None):
         if hits is None:
