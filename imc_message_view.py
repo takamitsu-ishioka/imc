@@ -32,12 +32,13 @@ the notmuch tag flagged (the standard "flag"/star; imc syncs pull only, so it
 never reaches the server), or removes it when every one of them already has
 it. The list shows flagged messages with "!". (actionable cannot be used for
 this: it is owned by tag_rules.tsv and recomputed on every fetch.)
-/ searches: it opens an input frame in the status bar, and the typed words
-(notmuch query syntax, matching the body, subject, sender and so on; Japanese
-works too) narrow the current list to "(<query>) and (<words>)" (just the words when
-the query is "*", which means every message only as a whole query). Searching
-again replaces the words, and an empty search goes back to the query before
-searching. Escape leaves the list as it was.
+/ searches as in vim: it opens an input frame in the status bar, and Enter
+moves the cursor to the next message (wrapping at the end) whose text (body,
+subject, sender and so on; Japanese works too) matches the typed words, which
+are notmuch query syntax. The list is not narrowed. n and N move to the next
+and previous match, an empty / repeats the last words, and Escape ends the
+search (and only then quits). While typing or searching, the bottom line shows
+the search instead of the key bindings.
 t opens the tag filter: every tag in the index (plus deleted and spam, even
 before any message has them) with a three-way switch each: [ ] any,
 [+] must have it, [-] must not have it; the same for every tag. Space cycles the switch, Enter applies
@@ -78,7 +79,7 @@ LOCAL_RULES = os.path.join(SCRIPT_DIR, "tag_rules.local.tsv")
 NONESSENTIAL = "nonessential"
 LAST_QUERY = os.path.join(SCRIPT_DIR, "_var", "view_last_query")
 KEYS = ("v:open/close right pane  Enter:view  Tab/←→:focus  ↑↓ PgUp/PgDn Home/End:move in focus  Space:check (check,move,check = range)  "
-        "a/A:all/none  /:search  t:tag filter  !:flag  d:delete  f:sender nonessential  u:undo  r:reload  q:quit  "
+        "a/A:all/none  /:search (n/N:next/prev  Esc:end)  t:tag filter  !:flag  d:delete  f:sender nonessential  u:undo  r:reload  q:quit  "
         "mouse drag:copy in one pane  Ctrl+A:select pane  Ctrl+C:copy  wheel:scroll")
 PANES = ("list", "header", "body")   # Tab cycles in this order
 HIGHLIGHT_FIELDS = ("from", "subject")   # header fields drawn in the highlight color
@@ -391,7 +392,9 @@ class Viewer:
         self.sel = None        # {"pane", "a": (line, char), "b": (line, char)}; a is where the drag began
         self.undo = None       # ("delete", Message-IDs), ("sender", rule lines added) or ("flag", (added, removed))
         self.status = "%d messages" % len(self.items)
-        self.search_base = None  # the query before / narrowed it, None when not searching
+        self.found = None      # while searching: {"words", "mids"}; None otherwise
+        self.last_words = ""   # the last search, for an empty / and for n / N after Escape
+        self.typing = False    # an input frame is open in the status bar
         self.focus = "list"    # the pane that ↑↓ PgUp/PgDn Home/End move
         self.right_open = False  # starts closed; v toggles it, Enter (or Right) opens it
 
@@ -506,6 +509,13 @@ class Viewer:
         """An input frame (of the layered input model) in the status bar: the typed
         text on Enter, None on Escape. Backspace deletes a character, Ctrl+U the line."""
         text = ""
+        self.typing = True
+        try:
+            return self._read_text(prompt, text)
+        finally:
+            self.typing = False
+
+    def _read_text(self, prompt, text):
         while True:
             self.status = prompt + text + "_"
             self.draw()
@@ -522,27 +532,63 @@ class Viewer:
                 text += key
 
     def search(self):
-        """Narrow the list to the messages whose text (body, subject, from, ...) has
-        the typed words: the query becomes "(<query before searching>) and (<words>)".
-        The words are notmuch query syntax, so "a b" means both, and "..." a phrase.
-        An empty search goes back to the query before searching."""
-        base = self.search_base or self.query
-        words = self.read_text("search (empty: back to %s): " % base)
+        """/ as in vim: read the words, then move the cursor to the next message of
+        the list that matches them (wrapping at the end). The words are a notmuch
+        query (body, subject, sender ...; "a b" both, "..." a phrase); the list itself
+        is not narrowed. An empty search repeats the last words. n / N then move to
+        the next / previous match, and Escape ends the search."""
+        words = self.read_text("/")
         if words is None:
-            self.status = "search cancelled"
+            self.status = "search cancelled" if not self.found else self.found_status()
             return
-        query = narrow(base, words) if words else base
+        words = words or self.last_words
+        if not words:
+            self.status = "no previous search"
+            return
+        self.start_search(words)
+
+    def start_search(self, words, step=1):
+        """Find the messages matching words, then jump to the next (step 1) or previous (-1)."""
         try:
-            count = int(notmuch("count", "--", query))
-        except (subprocess.CalledProcessError, ValueError):
+            out = notmuch("search", "--output=messages", "--", narrow(self.query, words))
+        except subprocess.CalledProcessError:
+            self.found = None
             self.status = "not a valid search: " + words
             return
-        self.search_base = base if words else None
-        self.query = query
-        save_query(query)
-        self.checked = set()
-        self.reload(keep_status=True)
-        self.status = ("%d messages match %s" % (count, words)) if words else "search cleared: %d messages" % count
+        self.last_words = words
+        self.found = {"words": words, "mids": {line[3:] for line in out.split("\n") if line.startswith("id:")}}
+        self.jump(step)
+
+    def jump(self, step):
+        """Move the cursor to the next (step 1) or previous (step -1) match, wrapping
+        around as vim does. After Escape, n / N take up the last words again."""
+        if not self.found:
+            if self.last_words:
+                self.start_search(self.last_words, step)
+            else:
+                self.status = "no previous search"
+            return
+        hits = [i for i, it in enumerate(self.items) if it["mid"] in self.found["mids"]]
+        if not hits:
+            self.status = "/%s  pattern not found" % self.found["words"]
+            return
+        after = [i for i in hits if i > self.cur] if step > 0 else [i for i in hits if i < self.cur][::-1]
+        self.cur = after[0] if after else (hits[0] if step > 0 else hits[-1])
+        self.focus = "list"
+        self.anchor = None
+        note = "" if after else ("  search hit BOTTOM, continuing at TOP" if step > 0
+                                 else "  search hit TOP, continuing at BOTTOM")
+        self.status = self.found_status(hits) + note
+
+    def found_status(self, hits=None):
+        if hits is None:
+            hits = [i for i, it in enumerate(self.items) if it["mid"] in self.found["mids"]]
+        where = (hits.index(self.cur) + 1) if self.cur in hits else 0
+        return "/%s  [%d/%d]" % (self.found["words"], where, len(hits))
+
+    def end_search(self):
+        self.found = None
+        self.status = "search ended"
 
     def ask(self, question):
         """Show question in the status bar and wait for y (True) or anything else (False)."""
@@ -625,7 +671,7 @@ class Viewer:
             elif key in ("\n", "\r", curses.KEY_ENTER):
                 query = build_filter(tags, states)
                 if query != self.query:
-                    self.search_base = None
+                    self.found = None
                     self.query = query
                     save_query(query)
                     self.checked = set()
@@ -704,6 +750,13 @@ class Viewer:
         list_rows, head_rows, text_rows = self.pane_rows()
         return max(1, {"list": list_rows, "header": head_rows, "body": text_rows}[self.focus] - 1)
 
+    def footer(self):
+        """The bottom line: the status, then the key bindings, which are hidden
+        while typing or searching (as vim shows only the search there)."""
+        if self.typing or self.found:
+            return self.status
+        return "[%s]  %s" % (self.status, KEYS)
+
     def draw(self):
         rows, cols = self.screen.getmaxyx()
         if rows < 8 or cols < 60:
@@ -736,7 +789,7 @@ class Viewer:
             self.draw_line(1 + row, 0, self.list_line(i), lw, attr, "list", i)
 
         if not self.right_open:
-            bar = "[%s]  %s" % (self.status, KEYS)
+            bar = self.footer()
             self.screen.addstr(rows - 1, 0, fit(bar, cols - 1), curses.A_REVERSE)
             self.screen.refresh()
             return
@@ -759,7 +812,7 @@ class Viewer:
             self.draw_line(head_rows + 1 + row, lw + 1, text, rw, curses.A_NORMAL, "body", i)
 
         # bottom: key bindings and status
-        bar = "[%s]  %s" % (self.status, KEYS)
+        bar = self.footer()
         self.screen.addstr(rows - 1, 0, fit(bar, cols - 1), curses.A_REVERSE)
         self.screen.refresh()
 
@@ -1001,6 +1054,10 @@ class Viewer:
                 self.choose_filter()
             elif key == "/":
                 self.search()
+            elif key == "n":
+                self.jump(1)
+            elif key == "N":
+                self.jump(-1)
             elif key == "f":
                 self.register_senders()
             elif key == "u":
@@ -1010,6 +1067,8 @@ class Viewer:
             elif key == curses.KEY_RESIZE:
                 if self.viewed:
                     self.view_again()
+            elif key == "\x1b" and self.found:
+                self.end_search()
             elif key in ("q", "\x1b"):
                 return
 
