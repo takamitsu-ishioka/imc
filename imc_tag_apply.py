@@ -14,6 +14,11 @@ merged; a tag is "owned" (see below) by whichever file(s) mention it.
 Tags named in a rules file are owned by that file: a message that no longer
 matches loses the tag. Tags that are not named anywhere are never touched,
 so hand made tags such as done survive.
+
+A message tagged suspicious gets none of the rule tags: phishing copies the
+very subjects the rules look for (【要対応】, "verify your account"), and a
+forged "action required" must not be listed as one. This is why the callers
+run imc_suspicious_tag.sh first.
 """
 import json
 import os
@@ -119,11 +124,13 @@ def main(argv):
             "subject": subject_of(record),
             "to": record.get("to", ""),
         }
+        tags = {t for t in record.get("tags", "").split(",") if t}
         wanted = set()
-        for tag, field, compiled in rules:
-            if compiled.search(values[field]):
-                wanted.add(tag)
-        current = {t for t in record.get("tags", "").split(",") if t} & owned_set
+        if "suspicious" not in tags:
+            for tag, field, compiled in rules:
+                if compiled.search(values[field]):
+                    wanted.add(tag)
+        current = tags & owned_set
         message_id = record.get("message_id", "")
         if not message_id:
             continue

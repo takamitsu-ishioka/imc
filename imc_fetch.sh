@@ -11,9 +11,10 @@
 #           the others; the exit code is then 1.
 # Each route only fetches what is new (mbsync/getmail keep their own state,
 # Teams starts from the newest stored message), so running often is cheap.
-# After the routes, the tags are recomputed for every message: tag_rules.tsv
-# (and tag_rules.local.tsv if it exists) through imc_tag_apply.sh, then
-# imc_suspicious_tag.sh. Mail that arrives between two morning runs is thus
+# After the routes, the tags are recomputed for every message:
+# imc_suspicious_tag.sh first, then tag_rules.tsv (and tag_rules.local.tsv if
+# it exists) through imc_tag_apply.sh, which gives suspicious mail no rule
+# tags. Mail that arrives between two morning runs is thus
 # tagged (suspicious, nonessential, ...) within one fetch, not the next day.
 # This step holds _var/fetch.lock too, so it never writes the notmuch index
 # while another fetch is indexing.
@@ -111,8 +112,8 @@ retag() {
       echo "$(stamp) retag: another fetch has held _var/fetch.lock for 15 minutes; skipped" >&2
       exit 1
     fi
-    "$SCRIPT_DIR/imc_mail_list.sh" '*' json | "$SCRIPT_DIR/imc_tag_apply.sh" "${rules_files[@]}" >/dev/null \
-      && "$SCRIPT_DIR/imc_mail_list.sh" '*' json | "$SCRIPT_DIR/imc_suspicious_tag.sh" >/dev/null
+    "$SCRIPT_DIR/imc_mail_list.sh" '*' json | "$SCRIPT_DIR/imc_suspicious_tag.sh" >/dev/null \
+      && "$SCRIPT_DIR/imc_mail_list.sh" '*' json | "$SCRIPT_DIR/imc_tag_apply.sh" "${rules_files[@]}" >/dev/null
   )
 }
 

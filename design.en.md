@@ -231,11 +231,14 @@ imc_mail_list.sh '*' json | imc_tag_apply.sh tag_rules.tsv tag_rules.local.tsv -
 ### Forgery Is Judged from the Header, Not from a Rules File (2026-10-19)
 
 The self-hosted server adds no `Authentication-Results`, so there is no server verdict to rely on.
-`imc_suspicious_tag.sh` reads the raw header and tags the message `tag:suspicious` if either of the following fires.
+`imc_suspicious_tag.sh` reads the raw header and tags the message `tag:suspicious` if any of the following fires.
 The tag is owned by that script and is recomputed for every message on every run (the same idempotence as `imc_tag_apply.sh`).
 
 **When it is recomputed** (changed 2026-10-20): `imc_fetch.sh`, after fetching any route,
-runs `imc_tag_apply.sh` (the rules files) and `imc_suspicious_tag.sh` on every message.
+runs `imc_suspicious_tag.sh` and then `imc_tag_apply.sh` (the rules files) on every message.
+Since 2026-12-04, mail tagged `tag:suspicious` gets none of the rule tags (`actionable` and so on).
+Phishing copies the very subjects the rules look for (【要対応】, for example), so a forged "action required" would otherwise be listed as one.
+That is why `imc_suspicious_tag.sh` runs first.
 At first they ran only inside `imc_morning_run.sh`, so mail that arrived between two mornings
 (fetching is done every few minutes by an external cron) went untagged, and mail forging the
 receiving domain showed up in `NEW`. This recomputation also holds `_var/fetch.lock`, so it never
@@ -245,6 +248,7 @@ stays, because it also reports failures in the notification (it is idempotent, s
 - **hidden**: the sender's display name or the subject contains an invisible format character (Unicode category `Cf`: zero width space, bidi controls, etc.)
 - **unsigned**: the message came from outside (it has `Received`) but has no `DKIM-Signature` at all. A copy of your own sent mail has no `Received`, so it does not fire
 - **nodate**: the message came from outside but has no `Date` header. RFC 5322 requires `Date`, and a real sender's mail program always writes it. Added on 2026-10-22: it caught 7 messages posing as card companies and DKIM-signed with their own domains, which unsigned missed (no false positive). notmuch gives such mail timestamp 0, so the list shows it as `01-01 09:00`
+- **tld**: the message came from outside and the sender address ends in a top level domain in `SPAM_TLDS` (`.asia` `.buzz` `.cfd` `.homes` `.pics` `.shop` `.site` `.world`). Added on 2026-12-04. Under cheap TLDs, phishers register a new domain per campaign and get the DKIM signature and the `Date` right, so unsigned and nodate miss them. Applied to all 1741 messages, it caught 183 untagged ones under `.asia` `.cfd` `.site` `.world` `.shop`, every one posing as a card company, brokerage or bank, or an ad (no false positive). The 98 under `.buzz` `.homes` `.pics` were already all caught by the other signals. A TLD goes on the list only after your own mail shows nothing legitimate from it
 
 Applied to 181 real messages (excluding Teams), it tagged 34, all of them spam or phishing (no false positive).
 A mismatch between the `From`, `Return-Path` and DKIM `d=` domains was also tried and rejected.

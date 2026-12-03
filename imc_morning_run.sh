@@ -47,16 +47,17 @@ if [ -f "$SCRIPT_DIR/tag_rules.local.tsv" ]; then
   rules_files+=("$SCRIPT_DIR/tag_rules.local.tsv")
 fi
 
-if ! "$SCRIPT_DIR/imc_mail_list.sh" '*' json \
-  | "$SCRIPT_DIR/imc_tag_apply.sh" "${rules_files[@]}" >/dev/null; then
-  sync_note="${sync_note}${sync_note:+ }仕分けに失敗しました。"
-  echo "$(stamp) $SCRIPT_NAME: tagging failed; continuing" >&2
-fi
-
+# Suspicious first: imc_tag_apply.sh gives suspicious mail no rule tags.
 if ! "$SCRIPT_DIR/imc_mail_list.sh" '*' json \
   | "$SCRIPT_DIR/imc_suspicious_tag.sh" >/dev/null; then
   sync_note="${sync_note}${sync_note:+ }なりすまし判定に失敗しました。"
   echo "$(stamp) $SCRIPT_NAME: suspicious tagging failed; continuing" >&2
+fi
+
+if ! "$SCRIPT_DIR/imc_mail_list.sh" '*' json \
+  | "$SCRIPT_DIR/imc_tag_apply.sh" "${rules_files[@]}" >/dev/null; then
+  sync_note="${sync_note}${sync_note:+ }仕分けに失敗しました。"
+  echo "$(stamp) $SCRIPT_NAME: tagging failed; continuing" >&2
 fi
 
 if [ -n "$sync_note" ]; then

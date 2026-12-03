@@ -27,6 +27,15 @@ spam or phishing, no false positive):
             card companies and signed with their own domains, which unsigned
             misses; no false positive). notmuch gives such mail timestamp 0,
             so it also shows as 01-01 09:00 in the list.
+  tld       the From address ends in a top level domain that, in this mail
+            store, only spam and phishing ever came from (SPAM_TLDS). Cheap
+            TLDs let phishers register a fresh domain per campaign and sign
+            it properly, so unsigned and nodate miss them (tried on
+            2026-12-04: of 1741 messages, 183 .asia/.cfd/.site/.world/.shop
+            ones were not yet tagged, every one a fake card company,
+            brokerage, bank or ad; .buzz/.homes/.pics were already caught by
+            the other signals, 98 of 98). A TLD goes on the list only after
+            the mail store shows nothing legitimate from it.
 
 Tried and dropped: From / Return-Path / DKIM d= domain mismatch. Phishing
 senders sign with domains they registered themselves, so the domains agree;
@@ -43,6 +52,7 @@ import time
 import unicodedata
 
 TAG = "suspicious"
+SPAM_TLDS = ("asia", "buzz", "cfd", "homes", "pics", "shop", "site", "world")
 
 
 def stderr(message):
@@ -65,8 +75,9 @@ def reasons_of(path):
     """Return the list of signals that fire for the message file at path."""
     with open(path, "rb") as handle:
         message = email.message_from_binary_file(handle)
-    name, _ = email.utils.parseaddr(decoded(message.get("From", "")))
+    name, address = email.utils.parseaddr(decoded(message.get("From", "")))
     subject = decoded(message.get("Subject", ""))
+    tld = address.rsplit("@", 1)[-1].rstrip(".").rsplit(".", 1)[-1].lower() if "@" in address else ""
     reasons = []
     if has_hidden(name) or has_hidden(subject):
         reasons.append("hidden")
@@ -74,6 +85,8 @@ def reasons_of(path):
         reasons.append("unsigned")
     if message.get_all("Received") and not message.get_all("Date"):
         reasons.append("nodate")
+    if message.get_all("Received") and tld in SPAM_TLDS:
+        reasons.append("tld")
     return reasons
 
 

@@ -233,11 +233,14 @@ imc_mail_list.sh '*' json | imc_tag_apply.sh tag_rules.tsv tag_rules.local.tsv -
 ### なりすまし判定は規則ファイルではなくヘッダーから（2026-10-19）
 
 自前サーバーは`Authentication-Results`を付けないため、サーバーの判定は使えない。
-`imc_suspicious_tag.sh`が生ヘッダーを読み、次のどちらかに当たれば`tag:suspicious`を付ける。
+`imc_suspicious_tag.sh`が生ヘッダーを読み、次のいずれかに当たれば`tag:suspicious`を付ける。
 このタグは同スクリプトの所有物で、全件に対し毎回再計算する（`imc_tag_apply.sh`と同じ冪等性）。
 
 **いつ再計算するか**（2026-10-20 変更）: `imc_fetch.sh`が、どの経路を取得した後でも
-`imc_tag_apply.sh`（規則ファイル）と`imc_suspicious_tag.sh`を全件へ実行する。
+`imc_suspicious_tag.sh`と`imc_tag_apply.sh`（規則ファイル）を、この順で全件へ実行する。
+2026-12-04 から、`tag:suspicious`のメールには規則のタグ（`actionable`など）を付けない。
+フィッシングは規則が拾う件名（【要対応】など）をそのまま真似るので、偽の「要対応」が要対応に並んでしまうため。
+そのため`imc_suspicious_tag.sh`を先に実行する。
 当初は`imc_morning_run.sh`の中だけで実行していたため、朝から翌朝までに届いたメール
 （取得は外部の cron が数分毎に行う）にはタグが付かず、自ドメインを詐称したメールが
 `NEW`に出てしまった。この再計算も`_var/fetch.lock`を取り、取得中の`notmuch new`と
@@ -247,6 +250,7 @@ imc_mail_list.sh '*' json | imc_tag_apply.sh tag_rules.tsv tag_rules.local.tsv -
 - **hidden**: 差出人の表示名か件名に、不可視の書式文字（Unicodeカテゴリ`Cf`。ゼロ幅空白・双方向制御など）がある
 - **unsigned**: 外部から届いた（`Received`がある）のに`DKIM-Signature`が1つも無い。自分の送信控えは`Received`を持たないので当たらない
 - **nodate**: 外部から届いたのに`Date`ヘッダーが無い。`Date`は RFC 5322 の必須ヘッダーで、正規の送信者のメールソフトは必ず書く。2026-10-22 に追加。自前ドメインで DKIM 署名まで揃えたカード会社騙りの 7 件を捕まえた（unsigned では漏れていた。誤判定0）。notmuch はこういうメールの時刻を 0 とするので、一覧では`01-01 09:00`と表示される
+- **tld**: 外部から届き、差出人アドレスのトップレベルドメインが`SPAM_TLDS`（`.asia` `.buzz` `.cfd` `.homes` `.pics` `.shop` `.site` `.world`）のどれか。2026-12-04 に追加。安い TLD では、フィッシング業者が手口ごとに新しいドメインを取り、DKIM 署名と`Date`まで揃えるので、unsigned と nodate では漏れる。全1741件に当てると、未判定だった`.asia` `.cfd` `.site` `.world` `.shop`の183件を捕まえた。すべてカード会社・証券会社・銀行の騙りか広告だった（誤判定0）。`.buzz` `.homes` `.pics`の98件は、ほかの信号ですでに全件捕まっていた。TLD を一覧に足すのは、その TLD から正規のメールが1通も来ていないことを手元のメールで確かめてからにする
 
 実メール181件（Teams除く）に当てた結果は34件で、すべて迷惑メールかフィッシングだった（誤判定0）。
 `From`・`Return-Path`・DKIM `d=`のドメイン不一致も試したが採らなかった。
