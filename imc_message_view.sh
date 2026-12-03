@@ -13,15 +13,19 @@
 # checked messages (or the focused one), f marks their senders nonessential,
 # u undoes the last delete or f.
 # "Delete" tags the message deleted in notmuch; the file stays in _var/maildir
-# (imc never deletes local mail), and tag:deleted is hidden from searches.
+# (imc never deletes local mail). Searches do not hide it by themselves: NEW
+# and the starting state of t say "not tag:deleted and not tag:spam" outright.
 # f appends a from rule to tag_rules.local.tsv (gitignored) and re-applies the
 # rules to every message, so all mail from that sender, past and future, gets
 # tag:nonessential. Remove the line from that file to take it back later.
 # ! flags the checked messages (or the focused one) as needing action (notmuch
 # tag flagged, shown as "!" in the list; never written back to the server), or
 # unflags them when all are flagged already. u undoes it.
-# t opens the tag filter: each tag can be [ ] any, [+] required or [-]
-# excluded (Space cycles, Enter applies, Escape cancels); the list is then
+# / searches as in vim: Enter moves the cursor to the next message whose text
+# (body, subject, sender; Japanese too) matches the words, n / N to the next /
+# previous match, and Escape ends the search; the list is not narrowed.
+# t opens the tag filter: each tag, deleted and spam included, can be [ ] any,
+# [+] required or [-] excluded (Space cycles, Enter applies, Escape cancels); the list is then
 # reloaded with the resulting query.
 # Mouse: a drag selects text inside the pane where it started (the terminal's
 # own selection runs across the panes) and copies it to the Windows clipboard
@@ -29,8 +33,15 @@
 # the wheel scrolls the pane under the pointer. Ctrl+A selects the whole
 # focused pane and Ctrl+C copies the selection (q quits, not Ctrl+C).
 # Viewing a message marks it read.
-# <query> is a notmuch query, NEW for every unread message that is neither
-# suspicious (see imc_suspicious_tag.sh) nor nonessential, or LAST for the
+# The list runs oldest first. Its date column carries the year only outside
+# this year, and says "(no date)" for mail without a Date header (notmuch gives
+# it time 0); such mail is sorted by when its file arrived, not to the top.
+# List rows of messages tagged highlight are drawn in their own text color
+# (cyan, bold). The tag comes from a rule in tag_rules.local.tsv (a header
+# regex, applied with imc_tag_apply.sh), so the viewer itself matches nothing.
+# <query> is a notmuch query taken as written (deleted and spam mail included
+# unless it says otherwise), NEW for every unread message that is neither
+# suspicious (see imc_suspicious_tag.sh) nor nonessential nor deleted nor spam, or LAST for the
 # query of the previous run (as left by t; kept in _var/view_last_query).
 set -euo pipefail
 
@@ -61,7 +72,7 @@ if [ ! -t 0 ] || [ ! -t 1 ]; then
   exit 2
 fi
 query="$1"
-[ "$query" = "NEW" ] && query="tag:unread and not tag:suspicious and not tag:nonessential"
+[ "$query" = "NEW" ] && query="tag:unread and not tag:suspicious and not tag:nonessential and not tag:deleted and not tag:spam"
 if [ "$query" = "LAST" ]; then
   last_file="$SCRIPT_DIR/_var/view_last_query"
   if [ ! -s "$last_file" ]; then

@@ -112,7 +112,8 @@ retag() {
       echo "$(stamp) retag: another fetch has held _var/fetch.lock for 15 minutes; skipped" >&2
       exit 1
     fi
-    "$SCRIPT_DIR/imc_mail_list.sh" '*' json | "$SCRIPT_DIR/imc_suspicious_tag.sh" >/dev/null \
+    "$SCRIPT_DIR/imc_mail_list.sh" '*' json \
+      | "$SCRIPT_DIR/imc_suspicious_tag.sh" >/dev/null \
       && "$SCRIPT_DIR/imc_mail_list.sh" '*' json | "$SCRIPT_DIR/imc_tag_apply.sh" "${rules_files[@]}" >/dev/null
   )
 }

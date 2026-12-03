@@ -1,10 +1,14 @@
 """Full-screen viewer for unread messages (mail and Teams). Called only through
 imc_message_view.sh, which validates the arguments.
 Arguments: <query> (a notmuch query; the wrapper turns NEW into
-"tag:unread and not tag:suspicious and not tag:nonessential").
+"tag:unread and not tag:suspicious and not tag:nonessential
+and not tag:deleted and not tag:spam"; any other query is taken as written).
 
 Layout:
-  left         the messages, with checkboxes
+  left         the messages, with checkboxes, oldest first. The date column
+               shows the year only when it is not this year, and "(no date)"
+               for mail without a Date header, which is sorted by when its
+               file arrived (notmuch gives it time 0, i.e. 1970).
   right top    the header of the message being viewed: as in the file, except
                that fields with MIME encoded words (=?UTF-8?B?...?=) are decoded,
                invisible format characters (bidi controls, zero width space)
@@ -15,7 +19,8 @@ Layout:
 The list is read once at start (r reloads). Messages are identified by
 Message-ID, not by file, because changing tags renames Maildir files.
 "Delete" tags the message deleted (and read): the file stays, because imc
-never deletes local mail, and notmuch-config hides tag:deleted from searches.
+never deletes local mail. notmuch-config hides nothing (exclude_tags is empty),
+so queries that want live mail say "not tag:deleted and not tag:spam".
 f registers the sender of the checked messages (or the focused one) as
 nonessential: it appends a from rule to tag_rules.local.tsv (gitignored,
 since a sender list says which services you use) and re-applies both rules
@@ -27,12 +32,21 @@ the notmuch tag flagged (the standard "flag"/star; imc syncs pull only, so it
 never reaches the server), or removes it when every one of them already has
 it. The list shows flagged messages with "!". (actionable cannot be used for
 this: it is owned by tag_rules.tsv and recomputed on every fetch.)
-t opens the tag filter: every tag in the index (plus deleted and spam, which
-notmuch-config hides unless asked for) with a three-way switch each: [ ] any,
-[+] must have it, [-] must not have it. Space cycles the switch, Enter applies
+/ searches as in vim: it opens an input frame in the status bar, and Enter
+moves the cursor to the next message (wrapping at the end; the list scrolls to
+put it in the middle, as less does) whose text (body,
+subject, sender and so on; Japanese works too) matches the typed words, which
+are notmuch query syntax. The list is not narrowed. n and N move to the next
+and previous match, an empty / repeats the last words, and Escape ends the
+search (and only then quits). While typing or searching, the bottom line shows
+the search instead of the key bindings.
+t opens the tag filter: every tag in the index (plus deleted and spam, even
+before any message has them) with a three-way switch each: [ ] any,
+[+] must have it, [-] must not have it; the same for every tag. Space cycles the switch, Enter applies
 the resulting query ("tag:a and not tag:b ..."), Escape closes the frame
 without changing anything. It starts from the current query when that query
-is of this simple form (NEW is), and from all [ ] otherwise.
+is of this simple form (NEW is), and otherwise from deleted and spam [-],
+every other tag [ ].
 The query in use is saved to _var/view_last_query at start and whenever t
 applies a new one, so that imc_message_view.sh LAST starts where you left off.
 Mouse: dragging selects text inside the one pane where the drag started (the
@@ -55,6 +69,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import unicodedata
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -65,10 +80,13 @@ LOCAL_RULES = os.path.join(SCRIPT_DIR, "tag_rules.local.tsv")
 NONESSENTIAL = "nonessential"
 LAST_QUERY = os.path.join(SCRIPT_DIR, "_var", "view_last_query")
 KEYS = ("v:open/close right pane  Enter:view  Tab/←→:focus  ↑↓ PgUp/PgDn Home/End:move in focus  Space:check (check,move,check = range)  "
-        "a/A:all/none  t:tag filter  !:flag  d:delete  f:sender nonessential  u:undo  r:reload  q:quit  "
+        "a/A:all/none  /:search (n/N:next/prev  Esc:end)  t:tag filter  !:flag  d:delete  f:sender nonessential  u:undo  r:reload  q:quit  "
         "mouse drag:copy in one pane  Ctrl+A:select pane  Ctrl+C:copy  wheel:scroll")
 PANES = ("list", "header", "body")   # Tab cycles in this order
 HIGHLIGHT_FIELDS = ("from", "subject")   # header fields drawn in the highlight color
+# List rows of messages with this tag are drawn in their own text color. Which
+# messages get it is decided by tag_rules(.local).tsv (imc_tag_apply.sh), not here.
+HIGHLIGHT_TAG = "highlight"
 # Ctrl+Home / Ctrl+End have no curses constant; ncurses names them kHOM5 / kEND5.
 TOP_KEYS = (curses.KEY_HOME, "g")
 END_KEYS = (curses.KEY_END, "G")
@@ -154,9 +172,15 @@ def load(query):
     if result.returncode != 0:
         sys.stderr.write(result.stderr)
         raise SystemExit(1)
-    rows = sorted(json.loads(result.stdout or "[]"), key=lambda r: r["date_iso"])
+    rows = json.loads(result.stdout or "[]")
+    this_year = str(datetime.date.today().year)
     items = []
     for r in rows:
+        when, shown = r["date_iso"], date_column(r["date_iso"], this_year)
+        if when.startswith(NO_DATE):
+            # No usable Date header: notmuch stores time 0, which would put a mail
+            # that just arrived at the very top. Sort it by its arrival instead.
+            when = arrival_iso(r["path"]) or when
         subject = " ".join((r["subject"] or "").split())
         if r["account"].startswith("teams-"):
             # A Teams message has no subject of its own (imc keeps the stored Subject
@@ -166,15 +190,50 @@ def load(query):
                 subject = "%s  %s" % (subject, head)
         items.append({
             "mid": r["message_id"],
-            "date": r["date_iso"][5:16].replace("T", " "),
+            "when": when,
+            "date": shown,
             "account": r["account"],
             "from": " ".join((r["from_name"] or r["from_addr"] or "").split()),
             "addr": (r["from_addr"] or "").strip().lower(),
             "subject": subject,
             "flagged": "flagged" in r["tags"].split(","),
             "read": "unread" not in r["tags"].split(","),
+            "highlight": HIGHLIGHT_TAG in r["tags"].split(","),
         })
+    items.sort(key=lambda it: it["when"])
     return items
+
+
+# date_iso of notmuch time 0, i.e. a message without a usable Date header.
+NO_DATE = time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(0))
+
+
+def narrow(query, words):
+    """query and words, both notmuch queries. "*" means every message only as a
+    whole query: inside an expression it is no match-all ("(*)" matches nothing
+    and "(*) and (x)" only a few), so "*" narrowed by words is just the words."""
+    return "(%s)" % words if query.strip() == "*" else "(%s) and (%s)" % (query, words)
+
+
+def date_column(date_iso, this_year):
+    """The 11-character date column of the list: "MM-DD HH:MM" this year, the date
+    with its year in any other year (so that a forged date such as 2027 stands
+    out), and "(no date)" when the Date header is missing."""
+    if date_iso.startswith(NO_DATE):
+        return "(no date)  "
+    if date_iso[:4] != this_year:
+        return date_iso[:10] + " "
+    return date_iso[5:16].replace("T", " ")
+
+
+def arrival_iso(path):
+    """When the file arrived in the Maildir (its mtime; renames on tag changes keep
+    it), in the same form as date_iso. None if the file cannot be read."""
+    try:
+        mtime = os.stat(os.path.join(MAIL_ROOT, path)).st_mtime
+    except OSError:
+        return None
+    return time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(mtime))
 
 
 def teams_text_head(path, limit=200):
@@ -334,6 +393,9 @@ class Viewer:
         self.sel = None        # {"pane", "a": (line, char), "b": (line, char)}; a is where the drag began
         self.undo = None       # ("delete", Message-IDs), ("sender", rule lines added) or ("flag", (added, removed))
         self.status = "%d messages" % len(self.items)
+        self.found = None      # while searching: {"words", "mids"}; None otherwise
+        self.last_words = ""   # the last search, for an empty / and for n / N after Escape
+        self.typing = False    # an input frame is open in the status bar
         self.focus = "list"    # the pane that ↑↓ PgUp/PgDn Home/End move
         self.right_open = False  # starts closed; v toggles it, Enter (or Right) opens it
 
@@ -444,6 +506,98 @@ class Viewer:
         self.undo = None
         self.reload(keep_status=True)
 
+    def read_text(self, prompt):
+        """An input frame (of the layered input model) in the status bar: the typed
+        text on Enter, None on Escape. Backspace deletes a character, Ctrl+U the line."""
+        text = ""
+        self.typing = True
+        try:
+            return self._read_text(prompt, text)
+        finally:
+            self.typing = False
+
+    def _read_text(self, prompt, text):
+        while True:
+            self.status = prompt + text + "_"
+            self.draw()
+            key = self.screen.get_wch()
+            if key in ("\n", "\r", curses.KEY_ENTER):
+                return text.strip()
+            if key == "\x1b":
+                return None
+            if key in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+                text = text[:-1]
+            elif key == "\x15":   # Ctrl+U
+                text = ""
+            elif isinstance(key, str) and key.isprintable():
+                text += key
+
+    def search(self):
+        """/ as in vim: read the words, then move the cursor to the next message of
+        the list that matches them (wrapping at the end). The words are a notmuch
+        query (body, subject, sender ...; "a b" both, "..." a phrase); the list itself
+        is not narrowed. An empty search repeats the last words. n / N then move to
+        the next / previous match, and Escape ends the search."""
+        words = self.read_text("/")
+        if words is None:
+            self.status = "search cancelled" if not self.found else self.found_status()
+            return
+        words = words or self.last_words
+        if not words:
+            self.status = "no previous search"
+            return
+        self.start_search(words)
+
+    def start_search(self, words, step=1):
+        """Find the messages matching words, then jump to the next (step 1) or previous (-1)."""
+        try:
+            out = notmuch("search", "--output=messages", "--", narrow(self.query, words))
+        except subprocess.CalledProcessError:
+            self.found = None
+            self.status = "not a valid search: " + words
+            return
+        self.last_words = words
+        self.found = {"words": words, "mids": {line[3:] for line in out.split("\n") if line.startswith("id:")}}
+        self.jump(step)
+
+    def jump(self, step):
+        """Move the cursor to the next (step 1) or previous (step -1) match, wrapping
+        around as vim does. After Escape, n / N take up the last words again."""
+        if not self.found:
+            if self.last_words:
+                self.start_search(self.last_words, step)
+            else:
+                self.status = "no previous search"
+            return
+        hits = [i for i, it in enumerate(self.items) if it["mid"] in self.found["mids"]]
+        if not hits:
+            self.status = "/%s  pattern not found" % self.found["words"]
+            return
+        after = [i for i in hits if i > self.cur] if step > 0 else [i for i in hits if i < self.cur][::-1]
+        self.cur = after[0] if after else (hits[0] if step > 0 else hits[-1])
+        self.center()
+        self.focus = "list"
+        self.anchor = None
+        note = "" if after else ("  search hit BOTTOM, continuing at TOP" if step > 0
+                                 else "  search hit TOP, continuing at BOTTOM")
+        self.status = self.found_status(hits) + note
+
+    def center(self):
+        """Scroll the list so that the cursor row sits in the middle of the pane,
+        as less and vim put a search match (as far as the ends of the list allow)."""
+        list_rows = self.pane_rows()[0]
+        self.top = max(0, min(self.cur - list_rows // 2, len(self.items) - list_rows))
+
+    def found_status(self, hits=None):
+        if hits is None:
+            hits = [i for i, it in enumerate(self.items) if it["mid"] in self.found["mids"]]
+        where = (hits.index(self.cur) + 1) if self.cur in hits else 0
+        return "/%s  [%d/%d]" % (self.found["words"], where, len(hits))
+
+    def end_search(self):
+        self.found = None
+        self.status = "search ended"
+
     def ask(self, question):
         """Show question in the status bar and wait for y (True) or anything else (False)."""
         self.status = question + " [y/N]"
@@ -493,10 +647,10 @@ class Viewer:
         tags = sorted(set(notmuch("search", "--output=tags", "--exclude=false", "*").split())
                       | {"deleted", "spam"})
         parsed = parse_filter(self.query)
-        states = dict(parsed or {})
+        states = dict(parsed) if parsed is not None else {"deleted": "-", "spam": "-"}
         tags += sorted(t for t in states if t not in tags)
         cur = 0
-        note = "" if parsed is not None else "  (current query is not a plain tag filter; starting empty)"
+        note = "" if parsed is not None else "  (current query is not a plain tag filter; starting over)"
         while True:
             self.draw()
             rows, cols = self.screen.getmaxyx()
@@ -525,6 +679,7 @@ class Viewer:
             elif key in ("\n", "\r", curses.KEY_ENTER):
                 query = build_filter(tags, states)
                 if query != self.query:
+                    self.found = None
                     self.query = query
                     save_query(query)
                     self.checked = set()
@@ -603,6 +758,13 @@ class Viewer:
         list_rows, head_rows, text_rows = self.pane_rows()
         return max(1, {"list": list_rows, "header": head_rows, "body": text_rows}[self.focus] - 1)
 
+    def footer(self):
+        """The bottom line: the status, then the key bindings, which are hidden
+        while typing or searching (as vim shows only the search there)."""
+        if self.typing or self.found:
+            return self.status
+        return "[%s]  %s" % (self.status, KEYS)
+
     def draw(self):
         rows, cols = self.screen.getmaxyx()
         if rows < 8 or cols < 60:
@@ -628,12 +790,14 @@ class Viewer:
                 break
             it = self.items[i]
             attr = curses.A_BOLD if it["mid"] in self.checked else curses.A_NORMAL
+            if it["highlight"]:
+                attr |= self.tagged
             if i == self.cur:
                 attr |= curses.A_REVERSE
             self.draw_line(1 + row, 0, self.list_line(i), lw, attr, "list", i)
 
         if not self.right_open:
-            bar = "[%s]  %s" % (self.status, KEYS)
+            bar = self.footer()
             self.screen.addstr(rows - 1, 0, fit(bar, cols - 1), curses.A_REVERSE)
             self.screen.refresh()
             return
@@ -656,7 +820,7 @@ class Viewer:
             self.draw_line(head_rows + 1 + row, lw + 1, text, rw, curses.A_NORMAL, "body", i)
 
         # bottom: key bindings and status
-        bar = "[%s]  %s" % (self.status, KEYS)
+        bar = self.footer()
         self.screen.addstr(rows - 1, 0, fit(bar, cols - 1), curses.A_REVERSE)
         self.screen.refresh()
 
@@ -830,11 +994,14 @@ class Viewer:
         curses.curs_set(0)
         curses.raw()   # Ctrl+C arrives as "\x03" (copy), not as SIGINT
         self.highlight = curses.A_BOLD
+        self.tagged = curses.A_BOLD
         if curses.has_colors():
             curses.start_color()
             curses.use_default_colors()
             curses.init_pair(1, curses.COLOR_YELLOW, -1)
+            curses.init_pair(2, curses.COLOR_CYAN, -1)
             self.highlight = curses.color_pair(1) | curses.A_BOLD
+            self.tagged = curses.color_pair(2) | curses.A_BOLD
         curses.mousemask(curses.ALL_MOUSE_EVENTS | curses.REPORT_MOUSE_POSITION)
         curses.mouseinterval(0)   # report press and release, not clicks
         sys.stdout.write(DRAG_ON)
@@ -893,6 +1060,12 @@ class Viewer:
                 self.toggle_flag()
             elif key == "t":
                 self.choose_filter()
+            elif key == "/":
+                self.search()
+            elif key == "n":
+                self.jump(1)
+            elif key == "N":
+                self.jump(-1)
             elif key == "f":
                 self.register_senders()
             elif key == "u":
@@ -902,6 +1075,8 @@ class Viewer:
             elif key == curses.KEY_RESIZE:
                 if self.viewed:
                     self.view_again()
+            elif key == "\x1b" and self.found:
+                self.end_search()
             elif key in ("q", "\x1b"):
                 return
 

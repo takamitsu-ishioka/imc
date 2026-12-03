@@ -64,7 +64,9 @@ if [ -n "$sync_note" ]; then
   echo "$(stamp) $SCRIPT_NAME: degraded run: $sync_note" >&2
 fi
 
-if ! "$SCRIPT_DIR/imc_digest_notify.sh" "($query) and not tag:suspicious" "$sync_note"; then
+# "*" means every message only as a whole query; inside "( ) and" it does not.
+if [ "$query" = "*" ]; then notify_query="not tag:suspicious"; else notify_query="($query) and not tag:suspicious"; fi
+if ! "$SCRIPT_DIR/imc_digest_notify.sh" "$notify_query" "$sync_note"; then
   echo "$(stamp) $SCRIPT_NAME: notification failed. Nothing will arrive on the phone today." >&2
   echo "Next: read $log_file and fix the cause; a missing morning notification is the only alarm this system has." >&2
   exit 1

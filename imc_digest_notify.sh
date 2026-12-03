@@ -89,8 +89,11 @@ case "$IMC_NTFY_PRIORITY" in
     ;;
 esac
 
-actionable_json="$("$SCRIPT_DIR/imc_mail_list.sh" "$query" json)"
-total="$("$SCRIPT_DIR/imc_mail_list.sh" '*' tsv 2>/dev/null | tail -n +2 | wc -l)"
+# "*" means every message only as a whole query; inside "( ) and" it does not.
+live="not tag:deleted and not tag:spam"
+if [ "$query" = "*" ]; then live_query="$live"; else live_query="($query) and $live"; fi
+actionable_json="$("$SCRIPT_DIR/imc_mail_list.sh" "$live_query" json)"
+total="$("$SCRIPT_DIR/imc_mail_list.sh" "$live" tsv 2>/dev/null | tail -n +2 | wc -l)"
 message="$(printf '%s' "$actionable_json" | python3 "$SCRIPT_DIR/imc_digest_format.py" "$total" "$note")"
 
 echo "Input:  query=$query, note=${note:-(none)}, matched=$(printf '%s' "$actionable_json" | grep -c '"message_id"' || true), total=$total" >&2

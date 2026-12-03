@@ -247,8 +247,9 @@ stays, because it also reports failures in the notification (it is idempotent, s
 
 - **hidden**: the sender's display name or the subject contains an invisible format character (Unicode category `Cf`: zero width space, bidi controls, etc.)
 - **unsigned**: the message came from outside (it has `Received`) but has no `DKIM-Signature` at all. A copy of your own sent mail has no `Received`, so it does not fire
-- **nodate**: the message came from outside but has no `Date` header. RFC 5322 requires `Date`, and a real sender's mail program always writes it. Added on 2026-10-22: it caught 7 messages posing as card companies and DKIM-signed with their own domains, which unsigned missed (no false positive). notmuch gives such mail timestamp 0, so the list shows it as `01-01 09:00`
-- **tld**: the message came from outside and the sender address ends in a top level domain in `SPAM_TLDS` (`.asia` `.buzz` `.cfd` `.homes` `.pics` `.shop` `.site` `.world`). Added on 2026-12-04. Under cheap TLDs, phishers register a new domain per campaign and get the DKIM signature and the `Date` right, so unsigned and nodate miss them. Applied to all 1741 messages, it caught 183 untagged ones under `.asia` `.cfd` `.site` `.world` `.shop`, every one posing as a card company, brokerage or bank, or an ad (no false positive). The 98 under `.buzz` `.homes` `.pics` were already all caught by the other signals. A TLD goes on the list only after your own mail shows nothing legitimate from it
+- **nodate**: the message came from outside but has no `Date` header. RFC 5322 requires `Date`, and a real sender's mail program always writes it. Added on 2026-10-22: it caught 7 messages posing as card companies and DKIM-signed with their own domains, which unsigned missed (no false positive). notmuch gives such mail timestamp 0 (1970). Until 2026-12-01 the list showed it as `01-01 09:00` and put it at the top. A test mail that had just arrived was searched for at the bottom and not found, so `imc_message_view.sh` now shows `(no date)` in the date column and sorts such mail by when its file arrived. At the same time, dates outside this year are shown with their year, so that a forged future date stands out
+- **masquerade**: the sender's display name has come from 3 or more domains, this message's domain has carried that name at most twice, and it has no signing domain (DKIM `d=`) that has signed that name 3 or more times. Added on 2026-10-28. It answers the "remaining hard case" below, with no list of brands: it is induced from all the mail received. Phishing borrows a company's name and sends from a throwaway domain it registered and signs itself, so the same name arrives from dozens of domains, one or two messages each. The real company sends from a few domains it keeps using. On 3719 real messages it hit 163 that the other signals missed, all of them phishing or spam. The one false positive (a real company sending from a rarely used domain of its own, not its usual one) went away with the condition that drops messages sharing a signing domain with the usual mail. What gets through is a throwaway domain reused 3 or more times under the same name
+- **tld**: the message came from outside and the sender address ends in a top level domain in `SPAM_TLDS` (`.asia` `.buzz` `.cfd` `.homes` `.pics` `.shop` `.site` `.world`). Added on 2026-12-04. Under cheap TLDs, phishers register a new domain per campaign and get the DKIM signature and the `Date` right, so unsigned and nodate miss them. Applied to all 1741 messages, it caught 183 untagged ones under `.asia` `.cfd` `.site` `.world` `.shop`, every one posing as a card company, brokerage or bank, or an ad (no false positive). The 98 under `.buzz` `.homes` `.pics` were already all caught by the other signals. It overlaps heavily with masquerade, which was added separately: together with masquerade, tld alone catches 16. A TLD goes on the list only after your own mail shows nothing legitimate from it
 
 Applied to 181 real messages (excluding Teams), it tagged 34, all of them spam or phishing (no false positive).
 A mismatch between the `From`, `Return-Path` and DKIM `d=` domains was also tried and rejected.
@@ -256,12 +257,33 @@ Phishing senders sign with domains they registered themselves, so the domains ag
 For the same reason, verifying SPF/DKIM would hardly help (not in the specification; this is a guess).
 
 The remaining hard case is mail that uses a well-known brand as the display name and is sent, signed, from the sender's own domain.
-Only a rule of the form "the display name matches a brand and the domain is not the brand's" can catch it.
-Such a rule reveals which brands you use, so it belongs in `tag_rules.local.tsv` (not implemented).
+At first it seemed that only a rule of the form "the display name matches a brand and the domain is not the brand's" could catch it.
+Such a rule reveals which brands you use, so it would belong in `tag_rules.local.tsv`.
+On 2026-10-28 it turned out it can be caught by comparison instead of rules (masquerade above). It names no brand.
+The same day, "a domain that appears only once in all the mail" was also tried and rejected. It also fires on the first mail from a real sender (data breach notices, sign-up codes), which must not be hidden from `NEW`.
+
+masquerade learns from all the mail it is given, so `imc_fetch.sh` and `imc_morning_run.sh` pass
+`'*'`, deleted mail included. A phish you deleted still testifies against the next one.
+Deleted mail is now recomputed too, so the old problem of stale verdicts left on deleted mail is gone as well.
+Re-applying the rules (`imc_tag_apply.sh`) likewise takes `'*'`, deleted mail included.
+
+### Exclusions Are Written in Each Query, Not in notmuch-config
+
+`exclude_tags` in `_var/notmuch-config` is empty.
+It used to be `deleted;spam`, which silently dropped deleted mail from `'*'`.
+On 2026-12-01 it turned out that in the tag filter of `imc_message_view.sh`, `[ ]` acted as "only without it" for `deleted` and `spam` alone.
+A default that the screen does not show broke the meaning shared by every tag: `[+]` = only with it, `[-]` = only without it, `[ ]` = either.
+A query means what it says. Wherever only live mail is wanted, the query says `not tag:deleted and not tag:spam` itself:
+`NEW`, the starting state of `t` (`deleted`/`spam` at `[-]` when the current query is not a plain tag filter),
+and the notification targets and total of `imc_digest_notify.sh`.
+
+`*` means every message only when it is the whole query. Inside an expression it does not (`(*)` matches nothing, `(*) and (ghost)` only some, and `* and ghost` is a syntax error).
+This turned up on 2026-12-01, when the viewer's `/` search on a `'*'` list missed a test mail.
+So wherever a query is wrapped in parentheses and narrowed (the `/` search, `imc_morning_run.sh`, `imc_digest_notify.sh`), a query of `*` is replaced by the added condition alone.
 
 `imc_morning_run.sh` turns the notification query into `(<query>) and not tag:suspicious`.
 A phishing subject (such as "【要確認】") that matches an `actionable` subject rule is therefore not notified.
-`suspicious` was deliberately not made an `exclude_tags` entry (as `spam` is), to leave room for noticing a false positive.
+`suspicious` was deliberately not made an `exclude_tags` entry, to leave room for noticing a false positive (`exclude_tags` is now empty altogether; see above).
 `imc_message_view.sh 'tag:suspicious'` shows them at any time.
 
 ### Nonessential Senders Are Registered from the Viewer
@@ -270,7 +292,7 @@ The `f` key of `imc_message_view.sh` appends the sender of the selected messages
 as one line, `nonessential	from	(^| )<address>$`, and re-applies both rules files to every message (`u` undoes it).
 A list of senders reveals which services you use, so it never goes into the public `tag_rules.tsv`.
 A human decides by a key press and a `y` confirmation, so this does not break the rule that rules-file changes need human confirmation (`instructions_to_ai_agent.md`).
-`NEW` is `tag:unread and not tag:suspicious and not tag:nonessential`.
+`NEW` is `tag:unread and not tag:suspicious and not tag:nonessential and not tag:deleted and not tag:spam`.
 `nonessential` is not removed from the morning notification query: if a sender registered by mistake also lost its action-required notifications, the very miss that imc was built to prevent would recur.
 
 ## 8. Stages

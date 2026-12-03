@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Tag forged mail "suspicious" from its raw header: an invisible character in
-# the From name or Subject, or mail from outside with no DKIM signature, no
-# Date header, or a From address under a TLD only spam has come from.
+# the From name or Subject, mail from outside with no DKIM signature or no
+# Date header, a From address under a TLD only spam has come from, or a
+# From name that many throwaway domains have borrowed.
 # See imc_suspicious_tag.py for the signals and why they were chosen.
 # The suspicious tag is owned by this script and recomputed for every message
-# handed to it, so pass the full list ('*'), never a filtered one.
+# handed to it, and the borrowed-name signal learns from all of them, so pass
+# every message, deleted ones included ('*': notmuch-config excludes nothing),
+# never a filtered list.
 # imc_message_view.sh NEW and imc_morning_run.sh leave suspicious mail out;
 # imc_message_view.sh 'tag:suspicious' shows it.
 # Reads the JSON output of imc_mail_list.sh on stdin and writes the change

@@ -275,7 +275,10 @@ done
   echo "ignore=.uidvalidity;.mbsyncstate;.mbsyncstate.new;.mbsyncstate.journal"
   echo
   echo "[search]"
-  echo "exclude_tags=deleted;spam"
+  # Empty on purpose: a query means exactly what it says, so the tag filter of
+  # imc_message_view.sh treats deleted and spam like any other tag. Callers that
+  # want live mail only add "not tag:deleted and not tag:spam" themselves.
+  echo "exclude_tags="
   echo
   echo "[maildir]"
   echo "synchronize_flags=true"
