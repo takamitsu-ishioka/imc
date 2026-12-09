@@ -86,7 +86,7 @@ run_route() {
     teams)
       if [ ! -f "$CHANNELS_FILE" ]; then
         echo "$(stamp) teams: $CHANNELS_FILE not found" >&2
-        echo "Next: cp $CHANNELS_FILE.template $CHANNELS_FILE, list the channels, and run imc_teams_fetch.sh <date> once." >&2
+        echo "Next: run $SCRIPT_DIR/imc_teams_channel_add.sh <team> <channel> <since> for each channel; it makes the file." >&2
         return 1
       fi
       echo "$(stamp) teams: channels in $CHANNELS_FILE" >&2

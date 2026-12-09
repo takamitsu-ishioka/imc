@@ -4,6 +4,8 @@
 #
 # One channel per line: team<TAB>channel, display names exactly as
 # imc_teams_channel_list.sh tsv prints them (columns 1 and 2).
+# Add a channel with imc_teams_channel_add.sh <team> <channel> <since> rather
+# than by hand: it also does the first fetch that imc_fetch.sh teams needs.
 # Read by: imc_teams_message_fetch.sh <since> <tsv|json> < teams_channels.local.tsv
 #
 # team	channel

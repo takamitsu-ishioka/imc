@@ -128,7 +128,7 @@ def main():
         print("Next: check the exact names with imc_teams_channel_list.sh tsv and fix the list.", file=sys.stderr)
         failed = True
     if no_history:
-        print("Next: run once with a date for %s, e.g. imc_teams_fetch.sh 2026-10-01 < list"
+        print("Next: run imc_teams_channel_add.sh <team> <channel> <since> once for %s"
               % ", ".join(no_history), file=sys.stderr)
         failed = True
     if not failed:
