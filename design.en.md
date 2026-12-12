@@ -350,6 +350,7 @@ imc/
 ├── imc_message_view.sh/.py       One-screen CUI for every route (f registers a sender in tag_rules.local.tsv)
 ├── imc_inbox_open.sh             Only calls imc_fetch.sh, then imc_message_view.sh (so the fetch is not forgotten; ordered, not bundled)
 ├── imc_morning_run.sh            毎朝の一本道（タスクスケジューラが叩く）
+├── imc_teams_channel_add.sh      Add one Teams channel to teams_channels.local.tsv (fetches first, adds only once a message is stored; idempotent)
 └── _var/                         二次情報。.gitignore 対象
     ├── maildir/                  IMAP/POP3両方の複製
     ├── notmuch/                  索引DB

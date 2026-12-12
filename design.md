@@ -353,6 +353,7 @@ imc/
 ├── imc_message_view.sh/.py       全経路を1画面で読む CUI（f で差出人を tag_rules.local.tsv へ登録）
 ├── imc_inbox_open.sh             imc_fetch.sh → imc_message_view.sh の順に呼ぶだけ（取り込み忘れ防止。束ねずに並べる）
 ├── imc_morning_run.sh            毎朝の一本道（タスクスケジューラが叩く）
+├── imc_teams_channel_add.sh      Teams のチャネルを1つ teams_channels.local.tsv へ足す（先に取得し、1件以上保存できた時だけ足す。冪等）
 └── _var/                         二次情報。.gitignore 対象
     ├── maildir/                  IMAP/POP3両方の複製
     ├── notmuch/                  索引DB
