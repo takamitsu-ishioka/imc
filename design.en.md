@@ -329,34 +329,43 @@ Also, mail inside the tenant usually has no DKIM signature, so check on real mai
 
 ```
 imc/
-├── README.md / README.en.md      GitHub向けの入口（この文書への導線）
-├── design.md / design.en.md      この文書（一次情報。原本は日本語）
-├── instructions_to_ai_agent.md   AI Agentへの指示（一次情報・編集禁止）
-│   └── .en.md                    その英語版
+├── README.md / README.en.md      Entry point for GitHub (leads to this document)
+├── design.md / design.en.md      This document (primary source. The original is in Japanese)
+├── instructions_to_ai_agent.md   Instructions to the AI Agent (primary source, do not edit)
+│   └── .en.md                    Its English version
 ├── LICENSE                       MIT
-├── initialize.sh                 冪等な初期化（これ1本で使える状態になる）
-├── .env.template                 ユーザーが .env へコピーして手で書く
-├── tag_rules.tsv                 仕分けルール（一次データ・public）
-├── tag_rules.local.tsv.template  同上・個人を特定しうる送信者ルール用
-│   └── tag_rules.local.tsv       （.gitignore対象。ユーザーが作る）
-├── imc_secret_get.sh             .env から1値を取り出す（mbsync/getmail 共用）
-├── imc_fetch.sh                  Fetch per route (mail|gmail|teams|all), then recompute every tag
+├── initialize.sh                 Idempotent initialization (this one script alone makes it ready to use)
+├── .env.template                 The user copies it to .env and fills it in by hand
+├── tag_rules.tsv                 Sorting rules (primary data, public)
+├── tag_rules.local.tsv.template  Same, for sender rules that could identify individuals
+│   └── tag_rules.local.tsv       (Covered by .gitignore. Created by the user)
+├── imc_secret_get.sh             Extracts one value from .env (shared by mbsync/getmail)
+├── imc_fetch.sh                  Fetch per route (mail|gmail|teams|all) → recompute tags for all messages
 ├── imc_mail_sync.sh              mbsync(IMAP) / getmail(POP3) → notmuch new
-├── imc_tag_apply.sh/.py          ルールファイル(複数可)を全件へ再適用（stdin=全件JSON）
-├── imc_mail_list.sh/.py          notmuch 検索 → tsv|json
-├── imc_digest_format.py          一覧 → 通知本文
-├── imc_digest_notify.sh          一覧 → 整形 → ntfy
-├── imc_suspicious_tag.sh/.py     Judges forgery from the header; recomputes tag:suspicious for all
-├── imc_message_view.sh/.py       One-screen CUI for every route (f registers a sender in tag_rules.local.tsv)
-├── imc_inbox_open.sh             Only calls imc_fetch.sh, then imc_message_view.sh (so the fetch is not forgotten; ordered, not bundled)
-├── imc_morning_run.sh            毎朝の一本道（タスクスケジューラが叩く）
-├── imc_teams_channel_add.sh      Add one Teams channel to teams_channels.local.tsv (fetches first, adds only once a message is stored; idempotent)
-└── _var/                         二次情報。.gitignore 対象
-    ├── maildir/                  IMAP/POP3両方の複製
-    ├── notmuch/                  索引DB
-    ├── getmail/                  POP3アカウント用設定(getmailrc-<account>)・状態
-    ├── mbsyncrc                  .env から自動生成（IMAPアカウントのみ）
-    ├── notmuch-config            .env から自動生成
+├── imc_tag_apply.sh/.py          Re-applies the rule files (multiple allowed) to all messages (stdin=JSON of all messages)
+├── imc_mail_list.sh/.py          notmuch search → tsv|json
+├── imc_digest_format.py          List → notification body
+├── imc_digest_notify.sh          List → formatting → ntfy
+├── imc_suspicious_tag.sh/.py     Detects spoofing from headers and recomputes tag:suspicious for all messages
+├── imc_message_view.sh/.py       CUI for reading every route on one screen (f registers the sender in tag_rules.local.tsv)
+├── imc_inbox_open.sh             Just calls imc_fetch.sh → imc_message_view.sh in order (prevents forgetting to fetch. Runs them in sequence without bundling them)
+├── imc_morning_run.sh            The single path run every morning (triggered by Task Scheduler)
+├── teams_channels.local.tsv.template  Template for the list of Teams channels to fetch (team<TAB>channel)
+│   └── teams_channels.local.tsv  (Covered by .gitignore, because team and channel names reveal the employer)
+├── imc_teams_auth.sh/.py         Sign-in to Microsoft Graph (device code flow) and status display
+├── imc_teams_graph.py            Minimal Graph client shared by imc_teams_*.py (not run on its own)
+├── imc_teams_channel_list.sh/.py List of the teams and channels you belong to (read only)
+├── imc_teams_channel_add.sh      Adds one Teams channel to teams_channels.local.tsv (fetches first, and adds it only if at least one post was saved. Idempotent)
+├── imc_teams_message_list.sh/.py  Gets one channel's posts since <since>, including replies (read only)
+├── imc_teams_message_fetch.sh/.py Gets posts since <since> for the channel list on stdin (read only)
+├── imc_teams_fetch.sh/.py        Puts not-yet-fetched Teams posts into _var/maildir and indexes them with notmuch (stage 5)
+├── imc_teams_message_post.sh/.py Posts the body on stdin to one channel as yourself (new thread or reply)
+└── _var/                         Secondary data. Covered by .gitignore
+    ├── maildir/                  Copies from both IMAP and POP3
+    ├── notmuch/                  Index DB
+    ├── getmail/                  Config for POP3 accounts (getmailrc-<account>) and state
+    ├── mbsyncrc                  Auto-generated from .env (IMAP accounts only)
+    ├── notmuch-config            Auto-generated from .env
     └── log/
 ```
 

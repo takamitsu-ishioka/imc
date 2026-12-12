@@ -353,7 +353,16 @@ imc/
 ├── imc_message_view.sh/.py       全経路を1画面で読む CUI（f で差出人を tag_rules.local.tsv へ登録）
 ├── imc_inbox_open.sh             imc_fetch.sh → imc_message_view.sh の順に呼ぶだけ（取り込み忘れ防止。束ねずに並べる）
 ├── imc_morning_run.sh            毎朝の一本道（タスクスケジューラが叩く）
+├── teams_channels.local.tsv.template  Teams の取得対象チャネル一覧（team<TAB>channel）の雛形
+│   └── teams_channels.local.tsv  （.gitignore対象。チーム名・チャネル名は勤め先を表すため）
+├── imc_teams_auth.sh/.py         Microsoft Graph へのサインイン（デバイスコードフロー）と状態表示
+├── imc_teams_graph.py            imc_teams_*.py が共用する最小の Graph クライアント（単独実行しない）
+├── imc_teams_channel_list.sh/.py 所属するチームとチャネルの一覧（読むだけ）
 ├── imc_teams_channel_add.sh      Teams のチャネルを1つ teams_channels.local.tsv へ足す（先に取得し、1件以上保存できた時だけ足す。冪等）
+├── imc_teams_message_list.sh/.py  1チャネルの <since> 以降の投稿を返信込みで取る（読むだけ）
+├── imc_teams_message_fetch.sh/.py stdin のチャネル一覧ぶん <since> 以降の投稿を取る（読むだけ）
+├── imc_teams_fetch.sh/.py        未取得の Teams 投稿を _var/maildir へ入れ notmuch で索引（段階5）
+├── imc_teams_message_post.sh/.py stdin の本文を1チャネルへ自分として投稿（新規スレッドか返信）
 └── _var/                         二次情報。.gitignore 対象
     ├── maildir/                  IMAP/POP3両方の複製
     ├── notmuch/                  索引DB
