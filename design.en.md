@@ -348,6 +348,7 @@ imc/
 ├── imc_digest_notify.sh          一覧 → 整形 → ntfy
 ├── imc_suspicious_tag.sh/.py     Judges forgery from the header; recomputes tag:suspicious for all
 ├── imc_message_view.sh/.py       One-screen CUI for every route (f registers a sender in tag_rules.local.tsv)
+├── imc_inbox_open.sh             Only calls imc_fetch.sh, then imc_message_view.sh (so the fetch is not forgotten; ordered, not bundled)
 ├── imc_morning_run.sh            毎朝の一本道（タスクスケジューラが叩く）
 └── _var/                         二次情報。.gitignore 対象
     ├── maildir/                  IMAP/POP3両方の複製

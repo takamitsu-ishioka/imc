@@ -351,6 +351,7 @@ imc/
 ├── imc_digest_notify.sh          一覧 → 整形 → ntfy
 ├── imc_suspicious_tag.sh/.py     ヘッダーからなりすましを判定し tag:suspicious を全件へ再計算
 ├── imc_message_view.sh/.py       全経路を1画面で読む CUI（f で差出人を tag_rules.local.tsv へ登録）
+├── imc_inbox_open.sh             imc_fetch.sh → imc_message_view.sh の順に呼ぶだけ（取り込み忘れ防止。束ねずに並べる）
 ├── imc_morning_run.sh            毎朝の一本道（タスクスケジューラが叩く）
 └── _var/                         二次情報。.gitignore 対象
     ├── maildir/                  IMAP/POP3両方の複製
