@@ -63,6 +63,7 @@ import datetime
 import email
 import email.header
 import email.policy
+import html.parser
 import json
 import locale
 import os
@@ -276,6 +277,53 @@ def decode_fields(head):
     return "\n".join(out)
 
 
+class HtmlText(html.parser.HTMLParser):
+    """Turn an HTML mail body into lines a terminal can show: drop style,
+    script and head, break lines at block elements, and mark each link as [n]
+    so that its URL, often a long tracking URL, goes to a list at the end."""
+    SKIP = {"style", "script", "head", "title"}
+    BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6",
+             "table", "blockquote", "hr", "pre", "section", "article"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.links, self.skip, self.href = [], [], 0, None
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.skip += 1
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+        elif tag == "a":
+            self.href = dict(attrs).get("href")
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP:
+            self.skip = max(0, self.skip - 1)
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+        elif tag == "a" and self.href:
+            self.links.append(self.href)
+            self.out.append(" [%d]" % len(self.links))
+            self.href = None
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(re.sub(r"\s+", " ", data))
+
+
+def html_to_text(content):
+    """The text of an HTML body, with its links listed at the end."""
+    parser = HtmlText()
+    parser.feed(content)
+    parser.close()
+    text = "\n".join(line.strip() for line in "".join(parser.out).split("\n"))
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    if parser.links:
+        text += "\n\n" + "\n".join("[%d] %s" % (i, url) for i, url in enumerate(parser.links, 1))
+    return text
+
+
 def read_message(mid):
     """Return (raw header text, body text) for one message, looked up by Message-ID."""
     files = notmuch("search", "--output=files", "--exclude=false", "id:" + mid).split("\n")
@@ -289,7 +337,7 @@ def read_message(mid):
     header_text = decode_fields(head.decode("utf-8", errors="replace"))
 
     msg = email.message_from_bytes(raw, policy=email.policy.default)
-    texts, others = [], []
+    texts, others, htmls = [], [], 0
     for part in msg.walk():
         if part.is_multipart():
             continue
@@ -303,10 +351,16 @@ def read_message(mid):
             if ctype == "text/html" and texts:
                 others.append("%s (html alternative, %d bytes)" % (ctype, len(content)))
                 continue
+            if ctype == "text/html":
+                htmls += 1
             texts.append(content if len(texts) == 0 else "--- %s ---\n%s" % (ctype, content))
         else:
             size = len(part.get_payload(decode=True) or b"")
             others.append("%s  %s  %d bytes" % (ctype, name or "(no name)", size))
+    if len(texts) == 1 and htmls == 1:
+        # The only text is HTML (no text/plain alternative): show it rendered.
+        others.append("text/html (rendered, %d bytes)" % len(texts[0]))
+        texts[0] = html_to_text(texts[0])
     body = "\n\n".join(texts) or "(no text part)"
     if others:
         body += "\n\n=== other parts ===\n" + "\n".join("  " + o for o in others)
