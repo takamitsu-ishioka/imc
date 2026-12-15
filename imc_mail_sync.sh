@@ -16,6 +16,7 @@ VAR_DIR="$SCRIPT_DIR/_var"
 GETMAIL_DIR="$VAR_DIR/getmail"
 MBSYNCRC="$VAR_DIR/mbsyncrc"
 NOTMUCH_CONFIG_FILE="$VAR_DIR/notmuch-config"
+NOTMUCH_OUTBOX_CONFIG_FILE="$VAR_DIR/notmuch-outbox-config"
 
 stamp() { date '+%Y-%m-%dT%H:%M:%S%z'; }
 
@@ -112,6 +113,14 @@ for account in "${targets[@]}"; do
         echo "$(stamp) $index/$total Sync FAILED for $account" >&2
         failed+=("$account")
       fi
+      sent_name="IMC_ACCOUNT_${account}_SENT_FOLDER"
+      if [ -n "${!sent_name-}" ]; then
+        echo "$(stamp) $index/$total Syncing the outbox of $account (IMAP)" >&2
+        if ! mbsync --config "$MBSYNCRC" "${account}-outbox"; then
+          echo "$(stamp) $index/$total Outbox sync FAILED for $account" >&2
+          failed+=("${account}-outbox")
+        fi
+      fi
       ;;
     POP3)
       echo "$(stamp) $index/$total Syncing $account (POP3)" >&2
@@ -133,6 +142,15 @@ if ! NOTMUCH_CONFIG="$NOTMUCH_CONFIG_FILE" notmuch new; then
   echo "$SCRIPT_NAME: notmuch new failed." >&2
   echo "Next: run 'NOTMUCH_CONFIG=$NOTMUCH_CONFIG_FILE notmuch new' by hand to see the error." >&2
   exit 1
+fi
+
+if [ -f "$NOTMUCH_OUTBOX_CONFIG_FILE" ]; then
+  echo "$(stamp) Indexing the outbox with notmuch" >&2
+  if ! NOTMUCH_CONFIG="$NOTMUCH_OUTBOX_CONFIG_FILE" notmuch new; then
+    echo "$SCRIPT_NAME: notmuch new failed for the outbox." >&2
+    echo "Next: run 'NOTMUCH_CONFIG=$NOTMUCH_OUTBOX_CONFIG_FILE notmuch new' by hand to see the error." >&2
+    exit 1
+  fi
 fi
 
 if [ "${#failed[@]}" -gt 0 ]; then

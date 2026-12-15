@@ -13,6 +13,7 @@ vi tag_rules.tsv           # Write rules for the senders and subjects to be judg
 ./initialize.sh            # Install isync/notmuch/neomutt and generate the configuration
 ./imc_mail_sync.sh all     # Initial sync
 ./imc_mail_list.sh '*' tsv | less
+./imc_address_find.sh kobayasi tsv   # address book (looked up in the mail you received and sent)
 ./imc_digest_notify.sh 'tag:actionable and not tag:done' '' --dry-run
 ```
 

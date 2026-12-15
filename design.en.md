@@ -386,3 +386,13 @@ and it returns to its original state. The leading `_` indicates "not primary inf
   OSC52, the portable way between terminals, is not supported by the legacy console (conhost) in use.
   Working in the current terminal was preferred over moving to Windows Terminal.  
   `clip.exe` is given UTF-16LE without a BOM and CRLF line ends (a BOM would be pasted as a character).  
+- **Mail you sent goes into an outbox kept apart from the inbox** (2026-12-15). There is no separate
+  address book: `imc_address_find.sh` looks addresses up in the mail itself (the primary information).
+  So that the people you wrote to are found too, only accounts with `IMC_ACCOUNT_<name>_SENT_FOLDER`
+  fetch their sent folder, into a separate Maildir under `_var/outbox/` with its own notmuch index
+  (`notmuch-outbox-config`, tag `sent`).  
+  The first idea was to index it together with the inbox and remove the `inbox` tag. That left a step
+  where sent mail showed up in the inbox between tagging and untagging, and it bundled what you received
+  and what you sent into one box, told apart by a tag. Yamada's "why not separate the inbox and the
+  outbox?" led to keeping them apart and combining them only at lookup time. The inbox views, the
+  morning notification and the tag rules never see the outbox.  

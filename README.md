@@ -15,6 +15,7 @@ vi tag_rules.tsv           # 要対応と判定する送信者・件名のルー
 ./initialize.sh            # isync/notmuch/neomuttの導入、設定の生成
 ./imc_mail_sync.sh all     # 初回同期
 ./imc_mail_list.sh '*' tsv | less
+./imc_address_find.sh kobayasi tsv   # アドレス帳（受け取ったメールと送ったメールから引く）
 ./imc_digest_notify.sh 'tag:actionable and not tag:done' '' --dry-run
 ```
 
