@@ -4,7 +4,8 @@
 # IMC_ACCOUNT_<name>_SENT_FOLDER in .env.template). The two are searched
 # separately and merged here; the mail is the address book, nothing else is stored.
 # <query> is a notmuch query such as 'kobayasi' or 'from:example.com';
-# a bare word matches names and addresses. <format> is tsv or json.
+# a bare word matches a whole word of a name or an address; a bare Japanese
+# word matches any part of a name (a family name finds the full name). <format> is tsv or json.
 # Writes one record per address (name, address, count) to stdout, most used first.
 set -euo pipefail
 
@@ -43,6 +44,9 @@ fi
 query="$1"
 case "$query" in
   *:*|*' '*) search="$query" ;;
+  # notmuch indexes a run of Japanese characters as one term, so from:<family
+  # name> misses a full name. Fetch every address and let python match parts.
+  *[!\ -~]*) search="*" ;;
   *) search="from:$query or to:$query" ;;
 esac
 configs=("$NOTMUCH_CONFIG_FILE")

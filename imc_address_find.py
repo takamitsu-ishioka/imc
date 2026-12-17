@@ -24,7 +24,7 @@ def lookup(config, search):
     env = dict(os.environ, NOTMUCH_CONFIG=config)
     done = subprocess.run(
         ["notmuch", "address", "--format=json", "--output=sender",
-         "--output=recipients", "--output=count", "--deduplicate=address",
+         "--output=recipients", "--output=count", "--deduplicate=mailbox",
          "--", search],
         env=env, capture_output=True, text=True)
     if done.returncode != 0:
@@ -42,13 +42,18 @@ def main():
         for entry in lookup(config, search):
             name = entry.get("name") or ""
             address = entry.get("address") or ""
-            if words and not any(w in (name + " " + address).lower() for w in words):
-                continue
-            row = merged.setdefault(address.lower(), {"name": name, "address": address, "count": 0})
+            row = merged.setdefault(address.lower(), {"address": address, "count": 0, "names": {}})
             row["count"] += entry.get("count", 0)
-            if not row["name"]:
-                row["name"] = name
-    rows = sorted(merged.values(), key=lambda r: (-r["count"], r["address"]))
+            row["names"][name] = row["names"].get(name, 0) + entry.get("count", 0)
+    rows = []
+    for row in merged.values():
+        # One address can appear under several names: match any, show the matching one.
+        hits = [n for n in row["names"] if not words
+                or any(w in (n + " " + row["address"]).lower() for w in words)]
+        if hits:
+            name = max(hits, key=lambda n: (n != "", row["names"][n]))
+            rows.append({"name": name, "address": row["address"], "count": row["count"]})
+    rows.sort(key=lambda r: (-r["count"], r["address"]))
     if fmt == "json":
         json.dump(rows, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
