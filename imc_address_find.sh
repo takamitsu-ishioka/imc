@@ -6,7 +6,10 @@
 # <query> is a notmuch query such as 'kobayasi' or 'from:example.com';
 # a bare word matches a whole word of a name or an address; a bare Japanese
 # word matches any part of a name (a family name finds the full name). <format> is tsv or json.
-# Writes one record per address (name, address, count) to stdout, most used first.
+# Writes one record per address (name, address, count, sent) to stdout, most used first.
+# sent: yes = the outbox index has mail you sent there; no = it has none (it may
+# simply be older than the outbox sync); unknown = there is no outbox index.
+# Senders choose their own display name, so a name alone proves nothing.
 set -euo pipefail
 
 SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
@@ -49,7 +52,7 @@ case "$query" in
   *[!\ -~]*) search="*" ;;
   *) search="from:$query or to:$query" ;;
 esac
-configs=("$NOTMUCH_CONFIG_FILE")
-[ -f "$NOTMUCH_OUTBOX_CONFIG_FILE" ] && configs+=("$NOTMUCH_OUTBOX_CONFIG_FILE")
-python3 -I "$SCRIPT_DIR/imc_address_find.py" "$query" "$search" "$2" "${configs[@]}"
-echo "Next: paste the address into the To field, or narrow the query." >&2
+outbox=""
+[ -f "$NOTMUCH_OUTBOX_CONFIG_FILE" ] && outbox="$NOTMUCH_OUTBOX_CONFIG_FILE"
+python3 -I "$SCRIPT_DIR/imc_address_find.py" "$query" "$search" "$2" "$NOTMUCH_CONFIG_FILE" "$outbox"
+echo "Next: paste the address into the To field, or narrow the query. If sent is not yes, check the address itself, not only the name." >&2
