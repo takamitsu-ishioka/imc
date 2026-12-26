@@ -360,6 +360,9 @@ imc/
 ├── imc_teams_message_fetch.sh/.py Gets posts since <since> for the channel list on stdin (read only)
 ├── imc_teams_fetch.sh/.py        Puts not-yet-fetched Teams posts into _var/maildir and indexes them with notmuch (stage 5)
 ├── imc_teams_message_post.sh/.py Posts the body on stdin to one channel as yourself (new thread or reply)
+├── imc_message_mask.sh/.py       Replace names and contact details in Teams posts with pseudonyms such as 剛田 or @goda (no AI; words to leave are in mask_keep.txt, pseudonyms in mask_people.tsv)
+├── imc_teams_masked_prepare.sh   Fetch -> mask. Only the masked text goes to _var/mask/pending.tsv (never printed)
+├── imc_masked_web_review.sh/.py  A human reads the masked text on a phone in the home LAN and approves or discards it; waits until then
 └── _var/                         Secondary data. Covered by .gitignore
     ├── maildir/                  Copies from both IMAP and POP3
     ├── notmuch/                  Index DB

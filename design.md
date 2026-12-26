@@ -363,6 +363,9 @@ imc/
 ├── imc_teams_message_fetch.sh/.py stdin のチャネル一覧ぶん <since> 以降の投稿を取る（読むだけ）
 ├── imc_teams_fetch.sh/.py        未取得の Teams 投稿を _var/maildir へ入れ notmuch で索引（段階5）
 ├── imc_teams_message_post.sh/.py stdin の本文を1チャネルへ自分として投稿（新規スレッドか返信）
+├── imc_message_mask.sh/.py       Teams 投稿の固有名詞・連絡先を仮名（剛田、@goda など）に置き換える（AI は使わない。残す語は mask_keep.txt、仮名の元は mask_people.tsv）
+├── imc_teams_masked_prepare.sh   取得 → 置き換え。伏せた文だけを _var/mask/pending.tsv に置く（文は表示しない）
+├── imc_masked_web_review.sh/.py  家の LAN のスマホで、ヒトが伏せた文を読み、承認か破棄をする。終わるまで待つ
 └── _var/                         二次情報。.gitignore 対象
     ├── maildir/                  IMAP/POP3両方の複製
     ├── notmuch/                  索引DB
